@@ -4,6 +4,10 @@
 
 Update timestamps and optional revision counts at the end of a meaningful editing session. Revision Marks compares actual content and waits until you leave a note, switch to reading view or explicitly save, keeping metadata writes out of your typing flow. Unchanged content and complete undo produce no update.
 
+## URL
+
+https://obsidian.md/plugins?id=revision-marks
+
 ## Features
 
 - Track editor, Properties, Bases and external changes to Markdown notes.
