@@ -5,7 +5,8 @@
 }
 
 .modal.revision-marks-activity-modal {
-  width: min(72rem, calc(100vw - 2rem));
+  box-sizing: border-box;
+  width: max-content;
   max-width: calc(100vw - 2rem);
 }
 
