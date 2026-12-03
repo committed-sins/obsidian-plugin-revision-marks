@@ -20,6 +20,7 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
             excludedFolders: [...this.plugin.settings.excludedFolders],
             properties: { ...this.plugin.settings.properties },
             revisionMode: this.plugin.settings.revisionMode,
+            externalChanges: this.plugin.settings.externalChanges,
             countRenames: this.plugin.settings.countRenames,
             countLinkUpdates: this.plugin.settings.countLinkUpdates,
             initialRevision: this.plugin.settings.initialRevision,
@@ -169,8 +170,28 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
     renderGeneralSettings()
     {
         const group = new SettingGroup(this.containerEl);
+        group.addSetting((setting) => this.renderExternalChanges(setting));
         group.addSetting((setting) => this.renderExcludedFolders(setting));
         group.addSetting((setting) => this.renderApplyButton(setting));
+    }
+
+    renderExternalChanges(setting)
+    {
+        setting.setName('External changes');
+        setting.setDesc(
+            'Applies on this device to file changes without a known source, including some Properties and Bases edits. Recorded editing sessions are still recovered.',
+        );
+        setting.addDropdown((dropdown) =>
+        {
+            dropdown.addOption('always', 'Always track');
+            dropdown.addOption('while-open', 'Track only while Obsidian is open');
+            dropdown.addOption('never', 'Never track');
+            dropdown.setValue(this.draft.externalChanges);
+            dropdown.onChange((value) =>
+            {
+                this.draft.externalChanges = value;
+            });
+        });
     }
 
     renderExcludedFolders(setting)

@@ -20,6 +20,7 @@ export default class RevisionMarksPlugin extends Plugin
     settings = normalizeSettings();
     attachmentExclusionsInitialized = false;
     activityLog = null;
+    externalChangesKey = null;
     /** @type {import('./obsidian-runtime.mjs').TrackingRuntime | null} */
     runtime = null;
     restartQueue = Promise.resolve();
@@ -31,7 +32,11 @@ export default class RevisionMarksPlugin extends Plugin
         this.stopping = false;
         const vault = this.app.vault;
         const identity = vault?.adapter?.getBasePath?.() ?? vault?.getName?.();
-        if (identity) this.activityLog = createActivityLog(globalThis.localStorage, identity);
+        if (identity) {
+            this.activityLog = createActivityLog(globalThis.localStorage, identity);
+            this.externalChangesKey = 'revision-marks.external-changes:' +
+                encodeURIComponent(identity);
+        }
         await this.loadSettings();
         this.addSettingTab(new RevisionMarksSettingsTab(this.app, this));
         this.registerCommands();
@@ -42,7 +47,10 @@ export default class RevisionMarksPlugin extends Plugin
     {
         try {
             const saved = await this.loadData();
-            this.settings = normalizeSettings(saved ?? {});
+            const externalChanges = this.externalChangesKey ?
+                globalThis.localStorage.getItem(this.externalChangesKey) :
+                undefined;
+            this.settings = normalizeSettings({ ...saved, externalChanges });
             this.attachmentExclusionsInitialized = saved?.attachmentExclusionsInitialized === true;
             if (!this.attachmentExclusionsInitialized) {
                 const attachments = await attachmentDefaults(this.app.vault);
@@ -63,8 +71,9 @@ export default class RevisionMarksPlugin extends Plugin
 
     persistSettings(settings)
     {
+        const { externalChanges, ...sharedSettings } = settings;
         return this.saveData({
-            ...settings,
+            ...sharedSettings,
             ...(this.attachmentExclusionsInitialized ?
                 { attachmentExclusionsInitialized: true } :
                 {}),
@@ -164,6 +173,7 @@ export default class RevisionMarksPlugin extends Plugin
                 excludedFolders: this.settings.excludedFolders,
                 properties: this.settings.properties,
                 revisionMode: this.settings.revisionMode,
+                externalChanges: this.settings.externalChanges,
                 countRenames: this.settings.countRenames,
                 countLinkUpdates: this.settings.countLinkUpdates,
                 initialRevision: this.settings.initialRevision,
@@ -208,6 +218,9 @@ export default class RevisionMarksPlugin extends Plugin
                 );
             }
             await this.persistSettings(settings);
+            if (this.externalChangesKey) {
+                globalThis.localStorage.setItem(this.externalChangesKey, settings.externalChanges);
+            }
             this.settings = settings;
         });
 

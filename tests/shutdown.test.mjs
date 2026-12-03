@@ -1097,3 +1097,68 @@ test('activity log identifies a file change first detected by the startup scan',
         assert.match(entries[0], /File change detected at startup: updated .*; revision 1 .* 2$/);
     });
 });
+
+test('external change modes distinguish startup catch-up from live file changes', async () =>
+{
+    for (
+        const [mode, startupWrites, liveWrites] of [
+            ['always', 1, 1],
+            ['while-open', 0, 1],
+            ['never', 0, 0],
+        ]
+    ) {
+        await fixture(async (f) =>
+        {
+            f.api.externalChanges = mode;
+            await f.complete();
+            await f.end();
+            f.setDisk(note('changed while closed'));
+            f.setContent(f.disk());
+            let resolveScan;
+            const scanStarted = new Promise((resolve) =>
+            {
+                resolveScan = resolve;
+            });
+            f.app.vault.getMarkdownFiles = () =>
+            {
+                resolveScan();
+                return [f.view.file];
+            };
+            f.start();
+            f.setMode('preview');
+            await scanStarted;
+            await f.complete();
+            assert.equal(f.writes(), startupWrites, mode);
+
+            f.setDisk(f.disk().replace('changed while closed', 'changed while open'));
+            f.setContent(f.disk());
+            await f.callbacks.get('vault:modify')(f.view.file);
+            assert.equal(f.writes(), startupWrites + liveWrites, mode);
+        });
+    }
+});
+
+test('Never still recovers an editor session saved just before mobile quit', async () =>
+{
+    await fixture(async (f) =>
+    {
+        f.api.externalChanges = 'never';
+        await f.complete();
+        f.edit();
+        await f.view.save();
+        const tasks = [];
+        f.callbacks.get('workspace:quit')({ add: (fn) => tasks.push(fn()) });
+        await Promise.all(tasks);
+        assert.equal(f.writes(), 0);
+        await f.end();
+        f.start();
+        await f.complete();
+        assert.equal(f.writes(), 1);
+        assert.equal(JSON.parse(info(f.disk()).frontmatter).revision, 2);
+        assert.ok(f.disk().endsWith('edited body must survive'));
+        await f.end();
+        f.start();
+        await f.complete();
+        assert.equal(f.writes(), 1);
+    });
+});

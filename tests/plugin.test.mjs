@@ -121,6 +121,7 @@ test('standalone lifecycle waits for layout, supplies its own owner, and complet
     await f.ready();
     assert.equal(f.events[0][0], 'start');
     assert.equal(f.events[0][1].owner, f.plugin);
+    assert.equal(f.events[0][1].externalChanges, 'never');
     assert.equal(f.events[0][1].initialRevision, 0);
     assert.equal(f.events[0][1].countRenames, true);
     assert.equal(f.events[0][1].countLinkUpdates, false);
@@ -546,4 +547,38 @@ test('setup handles all four attachment modes and retries if configuration was u
     await f.plugin.loadSettings();
     assert.deepEqual(f.plugin.settings.excludedFolders, ['**/_assets']);
     assert.equal(f.events.length, 1);
+});
+
+test('external change mode persists on the device, outside shared vault settings', async () =>
+{
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    const storage = new Map();
+    Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        value: {
+            getItem: (key) => storage.get(key),
+            setItem: (key, value) => storage.set(key, value),
+        },
+    });
+    try {
+        const vault = { getName: () => 'Test vault' };
+        const f = fixture({ externalChanges: 'always' });
+        f.plugin.app.vault = vault;
+        await f.plugin.onload();
+        await f.ready();
+        assert.equal(f.events[0][1].externalChanges, 'never');
+        await f.plugin.applySettings({ ...f.plugin.settings, externalChanges: 'while-open' });
+        const saved = f.events.find((event) => event[0] === 'save-settings')[1];
+        assert.equal(Object.hasOwn(saved, 'externalChanges'), false);
+        assert.equal(f.events.at(-1)[1].externalChanges, 'while-open');
+        await f.plugin.onunload();
+        const restarted = fixture(saved);
+        restarted.plugin.app.vault = vault;
+        await restarted.plugin.onload();
+        assert.equal(restarted.plugin.settings.externalChanges, 'while-open');
+        await restarted.plugin.onunload();
+    } finally {
+        if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor);
+        else delete globalThis.localStorage;
+    }
 });

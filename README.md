@@ -34,6 +34,8 @@ Hidden/system folders (such as `.obsidian`, `.trash` and `.git`) and the configu
 
 **Complete current session**, **Complete all sessions** and explicit **Save current file / Ctrl+S** finish changed sessions. Autosave alone does not.
 
+**External changes** is a per-device setting. **Never track** (default) accepts file changes of unknown origin as the new baseline. **Track only while Obsidian is open** tracks live file events and accepts changes found by the startup scan as the baseline. **Always track** also catches up with changes found at startup. Obsidian reports some Properties and Bases edits through the same file events as external programs. Already recorded editor sessions are still recovered in all modes.
+
 ## Activity log
 
 Run **Revision Marks: Show activity log** from the command palette to see the last 500 metadata changes on this device for this vault. Each entry shows when the plugin wrote the update, the file path, the detected reason and the before/after values of the properties it changed. The log stays in device storage outside the vault.
