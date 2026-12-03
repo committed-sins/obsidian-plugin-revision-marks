@@ -7,7 +7,7 @@ import { DEFAULT_PROPERTIES, normalizeProperties } from './properties.mjs';
 
 export const DEFAULT_SETTINGS = Object.freeze({
     revisionMode: 'counter',
-    externalChanges: 'never',
+    externalChanges: 'always',
     countRenames: true,
     countLinkUpdates: false,
     initialRevision: 0,

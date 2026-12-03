@@ -121,7 +121,7 @@ test('standalone lifecycle waits for layout, supplies its own owner, and complet
     await f.ready();
     assert.equal(f.events[0][0], 'start');
     assert.equal(f.events[0][1].owner, f.plugin);
-    assert.equal(f.events[0][1].externalChanges, 'never');
+    assert.equal(f.events[0][1].externalChanges, 'always');
     assert.equal(f.events[0][1].initialRevision, 0);
     assert.equal(f.events[0][1].countRenames, true);
     assert.equal(f.events[0][1].countLinkUpdates, false);
@@ -349,9 +349,10 @@ test('revision dropdown defaults to Counter and applies Off with a disabled prop
     f.tabs[0].display();
     assert.equal(
         controls.get('Created property').value,
-        'created',
-        'redrawing discards unsaved edits',
+        'unsaved-name',
+        'redrawing keeps edits until the settings tab closes',
     );
+    controls.get('Created property').change('created');
     const rename = controls.get('Count file renames as revisions');
     assert.equal(rename.value, true);
     rename.change(true);
@@ -369,13 +370,21 @@ test('revision dropdown defaults to Counter and applies Off with a disabled prop
     assert.equal(links.disabled, true);
     assert.equal(controls.get('Initial revision').disabled, true);
     assert.equal(f.plugin.settings.revisionMode, 'counter');
-    await controls.get('Apply settings').click();
+    await f.tabs[0].hide();
     assert.equal(f.plugin.settings.revisionMode, 'off');
     assert.equal(f.plugin.settings.countRenames, true);
     assert.equal(f.plugin.settings.countLinkUpdates, false);
     assert.equal(f.plugin.settings.initialRevision, 10000);
     assert.equal(f.events.at(-1)[1].countRenames, true);
     assert.equal(f.events.at(-1)[1].revisionMode, 'off');
+    const eventCount = f.events.length;
+    f.tabs[0].display();
+    await f.tabs[0].hide();
+    assert.equal(
+        f.events.length,
+        eventCount,
+        'closing unchanged settings does not restart tracking',
+    );
     await f.plugin.onunload();
 });
 
@@ -573,7 +582,7 @@ test('external change mode persists on the device, outside shared vault settings
         f.plugin.app.vault = vault;
         await f.plugin.onload();
         await f.ready();
-        assert.equal(f.events[0][1].externalChanges, 'never');
+        assert.equal(f.events[0][1].externalChanges, 'always');
         await f.plugin.applySettings({ ...f.plugin.settings, externalChanges: 'while-open' });
         const saved = f.events.find((event) => event[0] === 'save-settings')[1];
         assert.equal(Object.hasOwn(saved, 'externalChanges'), false);
