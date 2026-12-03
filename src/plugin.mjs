@@ -109,15 +109,16 @@ export default class RevisionMarksPlugin extends Plugin
             return;
         }
         const modal = new Modal(this.app);
+        modal.modalEl.addClass('revision-marks-activity-modal');
         modal.setTitle('Revision Marks activity log');
         modal.contentEl.createEl('p', {
             text: `Last ${ACTIVITY_LOG_LIMIT} metadata updates on this device. Newest first.`,
         });
         if (entries.length) {
-            const output = modal.contentEl.createEl('pre', { text: entries.reverse().join('\n') });
-            output.style.whiteSpace = 'pre-wrap';
-            output.style.overflowWrap = 'anywhere';
-            output.style.userSelect = 'text';
+            modal.contentEl.createEl('pre', {
+                cls: 'revision-marks-activity-entries',
+                text: entries.reverse().join('\n'),
+            });
         } else {
             modal.contentEl.createEl('p', { text: 'No metadata updates recorded yet.' });
         }

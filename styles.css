@@ -3,3 +3,16 @@
   width: 24em;
   max-width: 100%;
 }
+
+.modal.revision-marks-activity-modal {
+  width: min(72rem, calc(100vw - 2rem));
+  max-width: calc(100vw - 2rem);
+}
+
+.revision-marks-activity-entries {
+  max-height: 65vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}

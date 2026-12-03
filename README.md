@@ -38,7 +38,7 @@ Hidden/system folders (such as `.obsidian`, `.trash` and `.git`) and the configu
 
 ## Activity log
 
-Run **Revision Marks: Show activity log** from the command palette to see the last 500 metadata changes on this device for this vault. Each entry shows when the plugin wrote the update, the file path, the detected reason and the before/after values of the properties it changed. The log stays in device storage outside the vault.
+Click **Show activity log** in the plugin settings or run **Revision Marks: Show activity log** from the command palette to see the last 500 metadata changes on this device for this vault. Each entry shows when the plugin wrote the update, the file path, the detected reason and the before/after values of the properties it changed. The log stays in device storage outside the vault.
 
 ## Report a problem
 

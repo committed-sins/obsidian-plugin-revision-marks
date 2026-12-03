@@ -337,6 +337,13 @@ test('revision dropdown defaults to Counter and applies Off with a disabled prop
     };
     f.tabs[0].display();
     assert.equal(controls.get('Excluded folders').value, '');
+    let activityLogOpened = false;
+    f.plugin.showActivityLog = () =>
+    {
+        activityLogOpened = true;
+    };
+    controls.get('Activity log').click();
+    assert.equal(activityLogOpened, true);
     controls.get('Created property').change('unsaved-name');
     assert.equal(f.plugin.settings.properties.created, 'created');
     f.tabs[0].display();
