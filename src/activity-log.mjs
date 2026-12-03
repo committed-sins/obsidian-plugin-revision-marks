@@ -54,5 +54,14 @@ export function describeMetadataChange(before, after, keys)
 export function activityLine(timestamp, path, reason, changes)
 {
     const singleLinePath = path.replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ');
-    return `${timestamp} | ${singleLinePath} | ${reason}: ${changes}`;
+    return `${timestamp} | ${reason} | ${singleLinePath}\n    ${changes}`;
+}
+
+export function formatActivityEntry(entry)
+{
+    // Older builds stored the note before the reason, with the details on the same line.
+    const legacy = /^(.+?) \| (.+?) \| ([^:\n]+): (.*)$/.exec(entry);
+    if (!legacy) return entry;
+    const [, timestamp, path, reason, changes] = legacy;
+    return activityLine(timestamp, path, reason, changes);
 }

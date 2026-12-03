@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ACTIVITY_LOG_LIMIT, createActivityLog } from '../src/activity-log.mjs';
+import {
+    ACTIVITY_LOG_LIMIT,
+    createActivityLog,
+    formatActivityEntry,
+} from '../src/activity-log.mjs';
 import { startEditSessions } from '../src/obsidian-runtime.mjs';
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -1066,7 +1070,7 @@ test('activity log records successful metadata updates with their source and exa
         assert.equal(entries.length, 1);
         assert.match(
             entries[0],
-            /\| notes\/synthetic\.md \| Editing session: created \(absent\) .*; updated \(absent\) .*; revision \(absent\) .* 0$/,
+            /\| Editing session \| notes\/synthetic\.md\n    created \(absent\) .*; updated \(absent\) .*; revision \(absent\) .* 0$/,
         );
         assert.ok(!entries[0].includes('changed'));
         assert.deepEqual(createActivityLog(globalThis.localStorage, 'other').read(), []);
@@ -1094,8 +1098,43 @@ test('activity log identifies a file change first detected by the startup scan',
             entries = f.api.activityLog.read();
         }
         assert.equal(entries.length, 1);
-        assert.match(entries[0], /File change detected at startup: updated .*; revision 1 .* 2$/);
+        assert.match(
+            entries[0],
+            /File change detected at startup \| notes\/synthetic\.md\n    updated .*; revision 1 .* 2$/,
+        );
     });
+});
+
+test('external writes to an open note produce a file-change log entry when the session completes', async () =>
+{
+    await fixture(async (f) =>
+    {
+        f.api.activityLog = createActivityLog(globalThis.localStorage, 'external');
+        await f.complete();
+        for (const body of ['outside edit one', 'outside edit two']) {
+            f.setDisk(note(body));
+            f.setContent(f.disk());
+            await f.callbacks.get('vault:modify')(f.view.file);
+        }
+        assert.deepEqual(f.api.activityLog.read(), []);
+        f.setMode('preview');
+        await wait(250);
+        const entries = f.api.activityLog.read();
+        assert.equal(entries.length, 1);
+        assert.match(
+            entries[0],
+            /File change detected \| notes\/synthetic\.md\n    updated .*; revision 1 .* 2$/,
+        );
+    });
+});
+
+test('existing activity entries display the reason first and details on an indented line', () =>
+{
+    const legacy = '2026-12-03T18:00:37.267Z | notes/Test.md | Editing session: revision 1 to 2';
+    const formatted =
+        '2026-12-03T18:00:37.267Z | Editing session | notes/Test.md\n    revision 1 to 2';
+    assert.equal(formatActivityEntry(legacy), formatted);
+    assert.equal(formatActivityEntry(formatted), formatted);
 });
 
 test('external change modes distinguish startup catch-up from live file changes', async () =>
