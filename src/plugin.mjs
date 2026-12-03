@@ -9,7 +9,7 @@ import {
     moment,
 } from 'obsidian';
 import { EditorView } from '@codemirror/view';
-import { ACTIVITY_LOG_LIMIT, createActivityLog } from './activity-log.mjs';
+import { ACTIVITY_LOG_LIMIT, createActivityLog, formatActivityEntry } from './activity-log.mjs';
 import { startEditSessions } from './obsidian-runtime.mjs';
 import { RevisionMarksSettingsTab } from './settings-tab.mjs';
 import { attachmentDefaults, normalizeSettings } from './settings.mjs';
@@ -108,7 +108,7 @@ export default class RevisionMarksPlugin extends Plugin
         if (entries.length) {
             modal.contentEl.createEl('pre', {
                 cls: 'revision-marks-activity-entries',
-                text: entries.reverse().join('\n'),
+                text: entries.reverse().map(formatActivityEntry).join('\n'),
             });
         } else {
             modal.contentEl.createEl('p', { text: 'No metadata updates recorded yet.' });
