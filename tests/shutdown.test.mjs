@@ -1201,3 +1201,54 @@ test('Never still recovers an editor session saved just before mobile quit', asy
         assert.equal(f.writes(), 1);
     });
 });
+
+test('immediate typing and undo preserve an eligible external change before the startup scan', async () =>
+{
+    for (const [mode, expectedWrites] of [['always', 1], ['while-open', 0], ['never', 0]]) {
+        await fixture(async (f) =>
+        {
+            f.api.externalChanges = mode;
+            f.api.activityLog = createActivityLog(globalThis.localStorage, 'startup-typing');
+            await f.complete();
+            await f.end();
+            f.setDisk(note('externally edited'));
+            f.setContent(f.disk());
+            f.start();
+            const baselineInEditor = f.disk();
+            f.edit(baselineInEditor + ' typed');
+            f.edit(baselineInEditor);
+            await f.view.save();
+            const tasks = [];
+            f.callbacks.get('workspace:quit')({ add: (fn) => tasks.push(fn()) });
+            await Promise.all(tasks);
+            assert.equal(f.writes(), 0);
+            await f.end();
+            f.start();
+            await f.complete();
+            assert.equal(f.writes(), expectedWrites, mode);
+            assert.ok(f.disk().endsWith('externally edited'));
+            if (expectedWrites)
+                assert.match(f.api.activityLog.read()[0], /\| File change detected \|/);
+        });
+    }
+});
+
+test('immediate typing and the preceding external change complete in one revision', async () =>
+{
+    await fixture(async (f) =>
+    {
+        f.api.externalChanges = 'always';
+        f.api.activityLog = createActivityLog(globalThis.localStorage, 'startup-typing');
+        await f.complete();
+        await f.end();
+        f.setDisk(note('externally edited'));
+        f.setContent(f.disk());
+        f.start();
+        f.edit(f.disk() + ' and edited in Obsidian');
+        await f.view.save();
+        await f.complete();
+        assert.equal(f.writes(), 1);
+        assert.equal(JSON.parse(info(f.disk()).frontmatter).revision, 2);
+        assert.match(f.api.activityLog.read()[0], /\| Editing session and file change \|/);
+    });
+});

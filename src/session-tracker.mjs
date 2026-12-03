@@ -147,13 +147,20 @@ export function createSessionTracker({
         const revision = session.revision;
         const editedAt = session.editedAt;
         const comparisonVersion = session.record?.comparisonVersion ?? 2;
-        const [baselineHash, latestHash] = await Promise.all([
-            session.record ?
-                session.record.baselineHash :
+        const existing = session.record;
+        const [beforeHash, latestHash] = await Promise.all([
+            existing?.editorBaseHash ??
                 hash(comparableContent(session.before, api, comparisonVersion)),
             hash(comparableContent(session.after, api, comparisonVersion)),
         ]);
-        const initial = session.record?.initial ?? metadataOf(session.before, api);
+        const initial = existing?.initial ?? metadataOf(session.before, api);
+        const observed = session.editorStartBaseline;
+        const externalBeforeEditor = !existing && observed && observed.hash !== beforeHash &&
+            observed.count === initial.count && observed.updated === initial.updated;
+        const alreadyObserved = existing?.source === 'file' && !existing.creation &&
+            !existing.linkRewrite && !existing.timestampOnly && existing.latestHash === beforeHash;
+        const baselineHash = existing?.baselineHash ??
+            (externalBeforeEditor ? observed.hash : beforeHash);
         session.record = {
             ...session.record,
             path,
@@ -164,6 +171,10 @@ export function createSessionTracker({
             comparisonVersion,
             creation: session.creation ?? session.record?.creation,
             source: 'editor',
+            editorBaseHash: beforeHash,
+            includesFileChange: Boolean(
+                existing?.includesFileChange || externalBeforeEditor || alreadyObserved,
+            ),
         };
         session.savedRevision = revision;
     };
@@ -173,7 +184,13 @@ export function createSessionTracker({
         if (hasPendingTemplateFrontmatter(before, api) || hasPendingTemplateFrontmatter(after, api))
             return;
         const session = sessions.get(path) ?? {};
-        session.before ??= before;
+        if (session.before === undefined) {
+            session.before = before;
+            // Capture before the startup scan or a modify event can advance the baseline.
+            if (api.externalChanges === 'always' && !session.record && !session.renamedAt) {
+                session.editorStartBaseline = baselines.get(path);
+            }
+        }
         session.after = after;
         session.editedAt = now().toISOString();
         session.revision = (session.revision ?? 0) + 1;
@@ -490,7 +507,12 @@ export function createSessionTracker({
             if (session.renamedAt) reason = 'File rename or move';
             else if (record.creation && contentHash === record.baselineHash) reason = 'New note';
             else if (isLinkRewrite) reason = 'Automatic link update';
-            else if (session.before === undefined && record.source === 'file') {
+            else if (record.includesFileChange && contentHash !== record.editorBaseHash)
+                reason = 'Editing session and file change';
+            else if (
+                record.includesFileChange ||
+                (session.before === undefined && record.source === 'file')
+            ) {
                 reason = record.startup ?
                     'File change detected at startup' :
                     'File change detected';
