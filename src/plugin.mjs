@@ -1,6 +1,7 @@
 import {
     Plugin,
     Notice,
+    Modal,
     Platform,
     editorInfoField,
     getFrontMatterInfo,
@@ -8,6 +9,7 @@ import {
     moment,
 } from 'obsidian';
 import { EditorView } from '@codemirror/view';
+import { ACTIVITY_LOG_LIMIT, createActivityLog } from './activity-log.mjs';
 import { startEditSessions } from './obsidian-runtime.mjs';
 import { RevisionMarksSettingsTab } from './settings-tab.mjs';
 import { attachmentDefaults, normalizeSettings } from './settings.mjs';
@@ -17,6 +19,7 @@ export default class RevisionMarksPlugin extends Plugin
 {
     settings = normalizeSettings();
     attachmentExclusionsInitialized = false;
+    activityLog = null;
     /** @type {import('./obsidian-runtime.mjs').TrackingRuntime | null} */
     runtime = null;
     restartQueue = Promise.resolve();
@@ -26,6 +29,9 @@ export default class RevisionMarksPlugin extends Plugin
     async onload()
     {
         this.stopping = false;
+        const vault = this.app.vault;
+        const identity = vault?.adapter?.getBasePath?.() ?? vault?.getName?.();
+        if (identity) this.activityLog = createActivityLog(globalThis.localStorage, identity);
         await this.loadSettings();
         this.addSettingTab(new RevisionMarksSettingsTab(this.app, this));
         this.registerCommands();
@@ -68,6 +74,11 @@ export default class RevisionMarksPlugin extends Plugin
     registerCommands()
     {
         this.addCommand({
+            id: 'show-activity-log',
+            name: 'Show activity log',
+            callback: () => this.showActivityLog(),
+        });
+        this.addCommand({
             id: 'complete-current-session',
             name: 'Complete current session',
             checkCallback: (checking) => this.completeCurrentSession(checking),
@@ -77,6 +88,31 @@ export default class RevisionMarksPlugin extends Plugin
             name: 'Complete all sessions',
             callback: () => this.runtime?.complete(),
         });
+    }
+
+    showActivityLog()
+    {
+        let entries;
+        try {
+            entries = this.activityLog?.read() ?? [];
+        } catch {
+            new Notice('Revision Marks could not read the activity log.');
+            return;
+        }
+        const modal = new Modal(this.app);
+        modal.setTitle('Revision Marks activity log');
+        modal.contentEl.createEl('p', {
+            text: `Last ${ACTIVITY_LOG_LIMIT} metadata updates on this device. Newest first.`,
+        });
+        if (entries.length) {
+            const output = modal.contentEl.createEl('pre', { text: entries.reverse().join('\n') });
+            output.style.whiteSpace = 'pre-wrap';
+            output.style.overflowWrap = 'anywhere';
+            output.style.userSelect = 'text';
+        } else {
+            modal.contentEl.createEl('p', { text: 'No metadata updates recorded yet.' });
+        }
+        modal.open();
     }
 
     completeCurrentSession(checking)
@@ -118,6 +154,7 @@ export default class RevisionMarksPlugin extends Plugin
 
             this.runtime = this.createRuntime({
                 owner: this,
+                activityLog: this.activityLog,
                 EditorView,
                 editorInfoField,
                 getFrontMatterInfo,

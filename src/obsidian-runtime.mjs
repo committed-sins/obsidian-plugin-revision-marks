@@ -160,7 +160,7 @@ export function startEditSessions(app, api)
                 if (!isSessionActive(path)) void tracker.finish(path);
         }, 150);
     };
-    const observeFile = (file) =>
+    const observeFile = (file, { startup = false } = {}) =>
     {
         if (stopped || !file || !eligible(file.path) || writing.has(file.path)) return diskQueue;
         const path = file.path;
@@ -177,6 +177,7 @@ export function startEditSessions(app, api)
                 if (linkUpdate && !linkUpdates.ready(path, text)) return;
                 await tracker.observe(path, text, Number.isFinite(mtime) ? mtime : Date.now(), {
                     linkUpdate,
+                    startup,
                     created: newFiles.has(path),
                 });
                 if (tracker.baseline(path)) newFiles.delete(path);
@@ -402,7 +403,7 @@ export function startEditSessions(app, api)
             if (
                 !baseline || baseline.mtime !== file?.stat?.mtime ||
                 (linkUpdates && !baseline.linkHash)
-            ) await observeFile(file);
+            ) await observeFile(file, { startup: true });
             if (++batch % 16 === 0) await new Promise((resolve) => setTimeout(resolve, 20));
             if (batch % 128 === 0) await tracker.checkpoint();
         }

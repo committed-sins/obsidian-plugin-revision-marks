@@ -34,6 +34,10 @@ Hidden/system folders (such as `.obsidian`, `.trash` and `.git`) and the configu
 
 **Complete current session**, **Complete all sessions** and explicit **Save current file / Ctrl+S** finish changed sessions. Autosave alone does not.
 
+## Activity log
+
+Run **Revision Marks: Show activity log** from the command palette to see the last 500 metadata changes on this device for this vault. Each entry shows when the plugin wrote the update, the file path, the detected reason and the before/after values of the properties it changed. The log stays in device storage outside the vault.
+
 ## Report a problem
 
 Please [open an issue](https://github.com/committed-sins/obsidian-plugin-revision-marks/issues/new) with your Obsidian/plugin versions, platform and steps to reproduce.
