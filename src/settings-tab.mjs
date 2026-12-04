@@ -170,6 +170,7 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
     {
         const group = new SettingGroup(this.containerEl);
         group.addSetting((setting) => this.renderExcludedFolders(setting));
+        group.addSetting((setting) => this.renderActivityLog(setting));
         group.addSetting((setting) => this.renderApplyButton(setting));
     }
 
@@ -189,6 +190,17 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
                     .map((line) => line.trim())
                     .filter(Boolean);
             });
+        });
+    }
+
+    renderActivityLog(setting)
+    {
+        setting.setName('Activity log');
+        setting.setDesc('View recent metadata updates on this device.');
+        setting.addButton((button) =>
+        {
+            button.setButtonText('Show activity log');
+            button.onClick(() => this.plugin.showActivityLog());
         });
     }
 

@@ -1,3 +1,4 @@
+import { activityLine, describeMetadataChange } from './activity-log.mjs';
 import { propertyNames, revisionEnabled } from './properties.mjs';
 import { comparableContent, sha256 } from './note-content.mjs';
 import { addSessionProperties } from './frontmatter-order.mjs';
@@ -103,6 +104,7 @@ export function createNoteAccess({ app, api, fileAt, viewsFor, writing, assertRu
             checkViews(path, disk, context.comparisonVersion, context.shutdown);
         checkBuffers();
         writing.add(path);
+        let before, after, keys;
         try {
             await app.fileManager.processFrontMatter(file, (frontmatter) =>
             {
@@ -120,13 +122,32 @@ export function createNoteAccess({ app, api, fileAt, viewsFor, writing, assertRu
                 };
                 if (revisionEnabled(api) && !intent.preserveRevision)
                     values[names.revision] = intent.count;
+                keys = Object.keys(values);
+                before = Object.fromEntries(
+                    keys.filter((key) => Object.hasOwn(frontmatter, key))
+                        .map((key) => [key, frontmatter[key]]),
+                );
                 addSessionProperties(
                     frontmatter,
                     values,
                     names,
                     intent.preserveRevision ? 'off' : api.revisionMode,
                 );
+                after = frontmatter;
             });
+            if (after && api.activityLog) {
+                try {
+                    const changes = describeMetadataChange(before, after, keys);
+                    if (!changes) return;
+                    const timestamp = new Date().toISOString();
+                    api.activityLog.record(
+                        activityLine(timestamp, file.path, context.reason, changes),
+                    );
+                } catch (error) {
+                    // Diagnostics cannot turn a successfully saved note into a failed write.
+                    console.warn('Revision Marks could not record the activity entry', error.name);
+                }
+            }
         } finally {
             writing.delete(path);
         }

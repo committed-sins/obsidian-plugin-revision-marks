@@ -192,7 +192,12 @@ export function createSessionTracker({
             save();
             saveBaselines();
         });
-    const observe = (path, text, mtime, { linkUpdate = false, created = false } = {}) =>
+    const observe = (
+        path,
+        text,
+        mtime,
+        { linkUpdate = false, created = false, startup = false } = {},
+    ) =>
     {
         const location = locationOf(path);
         return enqueue(async () =>
@@ -271,6 +276,7 @@ export function createSessionTracker({
                     source: 'file',
                     creation: session?.record?.creation ?? session?.creation,
                     timestampOnly,
+                    startup: startup || session?.record?.startup === true,
                 },
             });
             save();
@@ -458,7 +464,17 @@ export function createSessionTracker({
                 throw new Error('updated_count overflow');
             save(); // Write-ahead record: retry must never increment twice.
             if (!canWrite()) return;
+            let reason = 'Editing session';
+            if (session.renamedAt) reason = 'File rename or move';
+            else if (record.creation && contentHash === record.baselineHash) reason = 'New note';
+            else if (preserveRevision) reason = 'Automatic link update';
+            else if (session.before === undefined && record.source === 'file') {
+                reason = record.startup ?
+                    'File change detected at startup' :
+                    'File change detected';
+            }
             await write(path, record.intent, metadata, contentHash, {
+                reason,
                 canWrite,
                 force,
                 shutdown,

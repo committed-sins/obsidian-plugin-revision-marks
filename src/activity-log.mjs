@@ -1,0 +1,67 @@
+export const ACTIVITY_LOG_LIMIT = 500;
+
+export function createActivityLog(storage, vaultIdentity)
+{
+    const key = 'revision-marks.activity.v1:' + encodeURIComponent(vaultIdentity);
+
+    function read()
+    {
+        const entries = JSON.parse(storage.getItem(key) ?? '[]');
+        if (!Array.isArray(entries) || !entries.every((entry) => typeof entry === 'string')) {
+            throw new Error('Invalid Revision Marks activity log');
+        }
+        return entries.slice(-ACTIVITY_LOG_LIMIT);
+    }
+
+    return {
+        read,
+        record(entry)
+        {
+            const entries = read();
+            entries.push(entry);
+            storage.setItem(key, JSON.stringify(entries.slice(-ACTIVITY_LOG_LIMIT)));
+        },
+    };
+}
+
+function displayValue(value, present)
+{
+    if (!present) return '(absent)';
+    if (value instanceof Date) value = value.toISOString();
+    if (value === null || typeof value === 'number' || typeof value === 'boolean')
+        return String(value);
+    if (typeof value !== 'string') return '(non-scalar)';
+    const singleLine = value.replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ');
+    return singleLine.length > 120 ? singleLine.slice(0, 120) + '…' : singleLine;
+}
+
+export function describeMetadataChange(before, after, keys)
+{
+    const changes = [];
+    for (const key of keys) {
+        const hadValue = Object.hasOwn(before, key);
+        const hasValue = Object.hasOwn(after, key);
+        const oldValue = before[key];
+        const newValue = after[key];
+        if (hadValue === hasValue && Object.is(oldValue, newValue)) continue;
+        changes.push(
+            `${key} ${displayValue(oldValue, hadValue)} → ${displayValue(newValue, hasValue)}`,
+        );
+    }
+    return changes.join('; ');
+}
+
+export function activityLine(timestamp, path, reason, changes)
+{
+    const singleLinePath = path.replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ');
+    return `${timestamp} | ${reason} | ${singleLinePath}\n    ${changes}`;
+}
+
+export function formatActivityEntry(entry)
+{
+    // Older builds stored the note before the reason, with the details on the same line.
+    const legacy = /^(.+?) \| (.+?) \| ([^:\n]+): (.*)$/.exec(entry);
+    if (!legacy) return entry;
+    const [, timestamp, path, reason, changes] = legacy;
+    return activityLine(timestamp, path, reason, changes);
+}
