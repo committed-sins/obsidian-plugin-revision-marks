@@ -147,13 +147,20 @@ export function createSessionTracker({
         const revision = session.revision;
         const editedAt = session.editedAt;
         const comparisonVersion = session.record?.comparisonVersion ?? 2;
-        const [baselineHash, latestHash] = await Promise.all([
-            session.record ?
-                session.record.baselineHash :
+        const existing = session.record;
+        const [beforeHash, latestHash] = await Promise.all([
+            existing?.editorBaseHash ??
                 hash(comparableContent(session.before, api, comparisonVersion)),
             hash(comparableContent(session.after, api, comparisonVersion)),
         ]);
-        const initial = session.record?.initial ?? metadataOf(session.before, api);
+        const initial = existing?.initial ?? metadataOf(session.before, api);
+        const observed = session.editorStartBaseline;
+        const externalBeforeEditor = !existing && observed && observed.hash !== beforeHash &&
+            observed.count === initial.count && observed.updated === initial.updated;
+        const alreadyObserved = existing?.source === 'file' && !existing.creation &&
+            !existing.linkRewrite && !existing.timestampOnly && existing.latestHash === beforeHash;
+        const baselineHash = existing?.baselineHash ??
+            (externalBeforeEditor ? observed.hash : beforeHash);
         session.record = {
             ...session.record,
             path,
@@ -163,6 +170,11 @@ export function createSessionTracker({
             editedAt,
             comparisonVersion,
             creation: session.creation ?? session.record?.creation,
+            source: 'editor',
+            editorBaseHash: beforeHash,
+            includesFileChange: Boolean(
+                existing?.includesFileChange || externalBeforeEditor || alreadyObserved,
+            ),
         };
         session.savedRevision = revision;
     };
@@ -172,7 +184,13 @@ export function createSessionTracker({
         if (hasPendingTemplateFrontmatter(before, api) || hasPendingTemplateFrontmatter(after, api))
             return;
         const session = sessions.get(path) ?? {};
-        session.before ??= before;
+        if (session.before === undefined) {
+            session.before = before;
+            // Capture before the startup scan or a modify event can advance the baseline.
+            if (api.externalChanges === 'always' && !session.record && !session.renamedAt) {
+                session.editorStartBaseline = baselines.get(path);
+            }
+        }
         session.after = after;
         session.editedAt = now().toISOString();
         session.revision = (session.revision ?? 0) + 1;
@@ -254,16 +272,22 @@ export function createSessionTracker({
                 }
                 return;
             }
-            const timestampOnly = api.countLinkUpdates === false &&
-                session?.before === undefined && !session?.renamedAt && (
-                    (session?.record?.timestampOnly === true &&
-                        contentHash === session.record.latestHash) ||
-                    (linkUpdate && await matchesLinkUpdate?.(path, previous.linkHash, linkHash))
-                );
+            const hasOwnSession = session && (session.before !== undefined || session.renamedAt ||
+                session.record?.source !== 'file');
+            if (hasOwnSession) return;
+            const confirmedLinkUpdate = (
+                (session?.record?.linkRewrite || session?.record?.timestampOnly) &&
+                contentHash === session.record.latestHash
+            ) || (linkUpdate && await matchesLinkUpdate?.(path, previous.linkHash, linkHash));
             // Attribution can yield while a rename or fresh editor input arrives.
             if (!current(location) || location.path !== path || sessions.get(path) !== session)
                 return;
-            if (session?.before !== undefined || session?.renamedAt) return; // Preserve the editor's exact before/after documents.
+            const skipExternal = api.externalChanges === 'never' ||
+                (startup && api.externalChanges === 'while-open');
+            if (skipExternal && !confirmedLinkUpdate && !session?.record?.creation) {
+                remember(path, contentHash, metadata, mtime, linkHash);
+                return;
+            }
             const editedAt = new Date(mtime).toISOString();
             sessions.set(path, {
                 record: {
@@ -275,7 +299,8 @@ export function createSessionTracker({
                     comparisonVersion: 2,
                     source: 'file',
                     creation: session?.record?.creation ?? session?.creation,
-                    timestampOnly,
+                    timestampOnly: Boolean(confirmedLinkUpdate) && api.countLinkUpdates === false,
+                    linkRewrite: Boolean(confirmedLinkUpdate),
                     startup: startup || session?.record?.startup === true,
                 },
             });
@@ -403,15 +428,29 @@ export function createSessionTracker({
                 saveBaselines();
                 return; // Another writer already accounted for the change.
             }
+            if (
+                record.source === 'file' && !record.creation && !session.renamedAt &&
+                !(contentHash === record.latestHash &&
+                    (record.linkRewrite || record.timestampOnly)) &&
+                (api.externalChanges === 'never' ||
+                    (record.startup && api.externalChanges === 'while-open'))
+            ) {
+                remember(path, canonicalHash, metadata, mtime, linkHash);
+                sessions.delete(path);
+                save();
+                saveBaselines();
+                return;
+            }
             if (contentHash !== record.latestHash && !Number.isFinite(mtime)) {
                 save();
                 throw new Error(
                     `Edit sessions: ${path} changed externally without a known mtime; pending session retained.`,
                 );
             }
-            const preserveRevision = record.timestampOnly === true &&
+            const isLinkRewrite = (record.linkRewrite || record.timestampOnly) &&
                 contentHash === record.latestHash && session.before === undefined &&
                 !session.renamedAt;
+            const preserveRevision = record.timestampOnly === true && isLinkRewrite;
             // New genuine edits supersede a timestamp-only intention not yet applied.
             if (record.intent?.preserveRevision && !preserveRevision) delete record.intent;
             // An unapplied initialization may now include the first real edit (or its undo).
@@ -467,8 +506,13 @@ export function createSessionTracker({
             let reason = 'Editing session';
             if (session.renamedAt) reason = 'File rename or move';
             else if (record.creation && contentHash === record.baselineHash) reason = 'New note';
-            else if (preserveRevision) reason = 'Automatic link update';
-            else if (session.before === undefined && record.source === 'file') {
+            else if (isLinkRewrite) reason = 'Automatic link update';
+            else if (record.includesFileChange && contentHash !== record.editorBaseHash)
+                reason = 'Editing session and file change';
+            else if (
+                record.includesFileChange ||
+                (session.before === undefined && record.source === 'file')
+            ) {
                 reason = record.startup ?
                     'File change detected at startup' :
                     'File change detected';

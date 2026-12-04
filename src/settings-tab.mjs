@@ -3,10 +3,12 @@ import { Notice, PluginSettingTab, SettingGroup } from 'obsidian';
 const PROPERTY_DESCRIPTION =
     'A top-level frontmatter property name. Existing properties are not renamed automatically.';
 
-/** Edits a draft; only Save and apply changes the running plugin's settings. */
+/** Apply the draft when the user leaves this settings tab. */
 export class RevisionMarksSettingsTab extends PluginSettingTab
 {
     draft = null;
+    initialDraft = null;
+    savingDraft = null;
     revisionNameInput = null;
     renameToggle = null;
     linkUpdateToggle = null;
@@ -16,14 +18,15 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
     {
         this.containerEl.empty();
         this.containerEl.addClass('revision-marks-settings');
-        this.draft = {
-            excludedFolders: [...this.plugin.settings.excludedFolders],
-            properties: { ...this.plugin.settings.properties },
-            revisionMode: this.plugin.settings.revisionMode,
-            countRenames: this.plugin.settings.countRenames,
-            countLinkUpdates: this.plugin.settings.countLinkUpdates,
-            initialRevision: this.plugin.settings.initialRevision,
-        };
+        if (!this.draft) {
+            const settings = this.savingDraft ?? this.plugin.settings;
+            this.draft = {
+                ...settings,
+                excludedFolders: [...settings.excludedFolders],
+                properties: { ...settings.properties },
+            };
+            this.initialDraft = JSON.stringify(this.draft);
+        }
         this.revisionNameInput = null;
         this.renameToggle = null;
         this.linkUpdateToggle = null;
@@ -42,7 +45,7 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
             setting.setName('Track editing sessions, not autosaves');
             setting.setDesc(
                 'Timestamps and optional revision counts update when you leave, switch to reading view or explicitly save a note.\n' +
-                    'Unchanged content and complete undo produce no update, keeping metadata writes out of your typing flow.',
+                    'Unchanged content and complete undo produce no update. Settings are saved when you leave this tab.',
             );
         });
     }
@@ -169,9 +172,34 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
     renderGeneralSettings()
     {
         const group = new SettingGroup(this.containerEl);
+        group.addSetting((setting) =>
+        {
+            setting.setDesc(
+                'Sync tools and scripts can change notes outside Obsidian. Limit tracking on this device to avoid extra timestamp and revision updates after those changes.',
+            );
+        });
+        group.addSetting((setting) => this.renderExternalChanges(setting));
         group.addSetting((setting) => this.renderExcludedFolders(setting));
         group.addSetting((setting) => this.renderActivityLog(setting));
-        group.addSetting((setting) => this.renderApplyButton(setting));
+    }
+
+    renderExternalChanges(setting)
+    {
+        setting.setName('External changes');
+        setting.setDesc(
+            'Applies on this device to file changes without a known source, including some Properties and Bases edits. Recorded editing sessions are still recovered.',
+        );
+        setting.addDropdown((dropdown) =>
+        {
+            dropdown.addOption('always', 'Always track');
+            dropdown.addOption('while-open', 'Track only while Obsidian is open');
+            dropdown.addOption('never', 'Never track');
+            dropdown.setValue(this.draft.externalChanges);
+            dropdown.onChange((value) =>
+            {
+                this.draft.externalChanges = value;
+            });
+        });
     }
 
     renderExcludedFolders(setting)
@@ -204,25 +232,21 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
         });
     }
 
-    renderApplyButton(setting)
+    async hide()
     {
-        setting.setName('Apply settings');
-        setting.setDesc('Completes pending editing sessions before applying the new rules.');
-        setting.addButton((button) =>
-        {
-            button.setButtonText('Save and apply');
-            button.setCta();
-            button.onClick(() => this.applyDraft());
-        });
-    }
+        const draft = this.draft;
+        const changed = draft && JSON.stringify(draft) !== this.initialDraft;
+        this.draft = null;
+        this.initialDraft = null;
+        if (!changed) return;
 
-    async applyDraft()
-    {
+        this.savingDraft = draft;
         try {
-            await this.plugin.applySettings(this.draft);
-            new Notice('Revision Marks settings applied.');
+            await this.plugin.applySettings(draft);
         } catch (error) {
-            new Notice(error.message, 10000);
+            new Notice(`Revision Marks could not save settings: ${error.message}`, 10000);
+        } finally {
+            if (this.savingDraft === draft) this.savingDraft = null;
         }
     }
 }

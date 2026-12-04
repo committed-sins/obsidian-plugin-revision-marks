@@ -7,6 +7,7 @@ import { DEFAULT_PROPERTIES, normalizeProperties } from './properties.mjs';
 
 export const DEFAULT_SETTINGS = Object.freeze({
     revisionMode: 'counter',
+    externalChanges: 'always',
     countRenames: true,
     countLinkUpdates: false,
     initialRevision: 0,
@@ -31,6 +32,10 @@ export function normalizeSettings(value = {})
     const revisionMode = value.revisionMode ?? DEFAULT_SETTINGS.revisionMode;
     if (!['off', 'counter'].includes(revisionMode))
         throw new Error('Revision mode must be off or counter.');
+    const externalChanges = value.externalChanges ?? DEFAULT_SETTINGS.externalChanges;
+    if (!['always', 'while-open', 'never'].includes(externalChanges)) {
+        throw new Error('Invalid external change policy.');
+    }
     const countRenames = value.countRenames ?? DEFAULT_SETTINGS.countRenames;
     if (typeof countRenames !== 'boolean') throw new Error('Count file renames must be a boolean.');
     const countLinkUpdates = value.countLinkUpdates ?? DEFAULT_SETTINGS.countLinkUpdates;
@@ -45,6 +50,7 @@ export function normalizeSettings(value = {})
             'Initial revision must be a non-negative safe integer below the maximum counter value.',
         );
     return {
+        externalChanges,
         countRenames,
         countLinkUpdates,
         initialRevision,

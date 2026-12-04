@@ -101,7 +101,8 @@ export function startEditSessions(app, api)
         deferred,
     });
     const { waitForNativeSave, checkViews } = noteAccess;
-    const linkUpdates = api.countLinkUpdates === false && api.revisionMode !== 'off' ?
+    const linkUpdates = (api.countLinkUpdates === false && api.revisionMode !== 'off') ||
+            api.externalChanges === 'never' ?
         createLinkUpdateClassifier({ app, api }) :
         null;
     const tracker = createSessionTracker({
