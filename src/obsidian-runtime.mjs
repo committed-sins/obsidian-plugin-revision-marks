@@ -129,6 +129,8 @@ export function startEditSessions(app, api)
             }
         }
     }
+    const isStartupChange = (path, mtime, startup = false) =>
+        startupChanges.has(path) ? startupChanges.get(path) === mtime : startup;
     const scheduleCheckpoint = () =>
     {
         clearTimeout(checkpointTimer);
@@ -187,12 +189,9 @@ export function startEditSessions(app, api)
                 // Wait for matching indexed offsets instead of guessing from stale links.
                 // Quit recovery remains conservative if indexing never catches up.
                 if (linkUpdate && !linkUpdates.ready(path, text)) return;
-                const atStartup = startupChanges.has(path) ?
-                    startupChanges.get(path) === mtime :
-                    startup;
                 await tracker.observe(path, text, Number.isFinite(mtime) ? mtime : Date.now(), {
                     linkUpdate,
-                    startup: atStartup,
+                    startup: isStartupChange(path, mtime, startup),
                     created: newFiles.has(path),
                 });
                 startupChanges.delete(path);
@@ -327,6 +326,7 @@ export function startEditSessions(app, api)
                     const text = await app.vault.read(file);
                     checkViews(path, text, undefined, true);
                     await tracker.observe(path, text, file.stat?.mtime, {
+                        startup: isStartupChange(path, file.stat?.mtime),
                         linkUpdate: linkUpdates?.isPending(path) ?? false,
                         created: newFiles.has(path),
                     });

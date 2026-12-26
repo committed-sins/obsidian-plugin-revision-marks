@@ -565,7 +565,7 @@ test('setup handles all four attachment modes and retries if configuration was u
     assert.equal(f.events.length, 1);
 });
 
-test('external change mode persists on the device, outside shared vault settings', async () =>
+test('external change mode follows vault settings across devices, ignoring old local choices', async () =>
 {
     const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
     const storage = new Map();
@@ -577,19 +577,19 @@ test('external change mode persists on the device, outside shared vault settings
         },
     });
     try {
-        const vault = { getName: () => 'Test vault' };
-        const f = fixture({ externalChanges: 'always' });
-        f.plugin.app.vault = vault;
+        const f = fixture();
+        f.plugin.app.vault = { getName: () => 'Test vault' };
         await f.plugin.onload();
         await f.ready();
         assert.equal(f.events[0][1].externalChanges, 'while-open');
         await f.plugin.applySettings({ ...f.plugin.settings, externalChanges: 'always' });
         const saved = f.events.find((event) => event[0] === 'save-settings')[1];
-        assert.equal(Object.hasOwn(saved, 'externalChanges'), false);
+        assert.equal(saved.externalChanges, 'always');
         assert.equal(f.events.at(-1)[1].externalChanges, 'always');
         await f.plugin.onunload();
         const restarted = fixture(saved);
-        restarted.plugin.app.vault = vault;
+        storage.set('revision-marks.external-changes:Other%20device', 'never');
+        restarted.plugin.app.vault = { getName: () => 'Other device' };
         await restarted.plugin.onload();
         assert.equal(restarted.plugin.settings.externalChanges, 'always');
         await restarted.plugin.onunload();

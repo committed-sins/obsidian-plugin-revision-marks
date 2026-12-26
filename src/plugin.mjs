@@ -20,7 +20,6 @@ export default class RevisionMarksPlugin extends Plugin
     settings = normalizeSettings();
     attachmentExclusionsInitialized = false;
     activityLog = null;
-    externalChangesKey = null;
     /** @type {import('./obsidian-runtime.mjs').TrackingRuntime | null} */
     runtime = null;
     restartQueue = Promise.resolve();
@@ -34,8 +33,6 @@ export default class RevisionMarksPlugin extends Plugin
         const identity = vault?.adapter?.getBasePath?.() ?? vault?.getName?.();
         if (identity) {
             this.activityLog = createActivityLog(globalThis.localStorage, identity);
-            this.externalChangesKey = 'revision-marks.external-changes:' +
-                encodeURIComponent(identity);
         }
         await this.loadSettings();
         this.addSettingTab(new RevisionMarksSettingsTab(this.app, this));
@@ -47,10 +44,7 @@ export default class RevisionMarksPlugin extends Plugin
     {
         try {
             const saved = await this.loadData();
-            const externalChanges = this.externalChangesKey ?
-                globalThis.localStorage.getItem(this.externalChangesKey) :
-                undefined;
-            this.settings = normalizeSettings({ ...saved, externalChanges });
+            this.settings = normalizeSettings(saved ?? {});
             this.attachmentExclusionsInitialized = saved?.attachmentExclusionsInitialized === true;
             if (!this.attachmentExclusionsInitialized) {
                 const attachments = await attachmentDefaults(this.app.vault);
@@ -71,9 +65,8 @@ export default class RevisionMarksPlugin extends Plugin
 
     persistSettings(settings)
     {
-        const { externalChanges, ...sharedSettings } = settings;
         return this.saveData({
-            ...sharedSettings,
+            ...settings,
             ...(this.attachmentExclusionsInitialized ?
                 { attachmentExclusionsInitialized: true } :
                 {}),
@@ -219,9 +212,6 @@ export default class RevisionMarksPlugin extends Plugin
                 );
             }
             await this.persistSettings(settings);
-            if (this.externalChangesKey) {
-                globalThis.localStorage.setItem(this.externalChangesKey, settings.externalChanges);
-            }
             this.settings = settings;
         });
 

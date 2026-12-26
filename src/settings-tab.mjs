@@ -175,7 +175,7 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
         group.addSetting((setting) =>
         {
             setting.setDesc(
-                'By default, changes already present at startup leave both fields untouched. A sync while Obsidian is open can still update them. Always track also counts startup changes using the local file modification time.',
+                'By default, changes already present at startup leave both fields untouched. While Obsidian is open, edits through Tasks, Bases and Properties can count, as can a running sync.',
             );
         });
         group.addSetting((setting) => this.renderExternalChanges(setting));
@@ -187,7 +187,7 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
     {
         setting.setName('External changes');
         setting.setDesc(
-            'Applies on this device to file changes without a known source, including some Properties and Bases edits. Recorded editing sessions are still recovered.',
+            'Applies across this vault. Always track also counts changes detected at startup. Never track skips file changes of unknown origin. Recorded editing sessions are recovered in every mode.',
         );
         setting.addDropdown((dropdown) =>
         {

@@ -1202,6 +1202,39 @@ test('a pulled note reported before the startup scan keeps both fields until a l
     });
 });
 
+test('desktop quit before the scan skips a pull but completes a live property edit', async () =>
+{
+    for (const editWhileOpen of [false, true]) {
+        await fixture(async (f) =>
+        {
+            f.api.Platform.isMobile = false;
+            f.api.externalChanges = 'while-open';
+            await f.complete();
+            await f.end();
+            const pulled = note('pulled while closed');
+            f.setDisk(pulled);
+            f.setContent(pulled);
+            f.start();
+            if (editWhileOpen) {
+                f.setDisk(pulled.replace('"revision":1', '"revision":1,"tags":["from-bases"]'));
+                f.setContent(f.disk());
+            }
+            const tasks = new QuitTasks();
+            f.callbacks.get('workspace:quit')(tasks);
+            await tasks.promise();
+            const metadata = JSON.parse(info(f.disk()).frontmatter);
+            assert.equal(f.writes(), editWhileOpen ? 1 : 0);
+            assert.equal(metadata.revision, editWhileOpen ? 2 : 1);
+            if (editWhileOpen) {
+                assert.deepEqual(metadata.tags, ['from-bases']);
+                assert.notEqual(metadata.updated, '2020-01-01');
+            } else {
+                assert.equal(f.disk(), pulled);
+            }
+        });
+    }
+});
+
 test('Never still recovers an editor session saved just before mobile quit', async () =>
 {
     await fixture(async (f) =>
