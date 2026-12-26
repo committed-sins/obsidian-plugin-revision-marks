@@ -13,7 +13,7 @@ https://obsidian.md/plugins?id=revision-marks
 - Track editor, Properties, Bases and external changes to Markdown notes.
 - Configure the `created`, `updated` and `revision` property names; turn counting off if preferred.
 - Fill an absent creation timestamp without replacing an existing value.
-- Complete saved sessions on desktop quit; retain pending work for recovery.
+- Complete saved sessions on desktop quit and when Obsidian loses focus on mobile. Recover unfinished work when the app returns or restarts.
 - Preserve unrelated frontmatter and manually arranged complete property blocks.
 
 ## Installation
@@ -32,7 +32,7 @@ Disable other automatic writers of these properties first. Existing notes are no
 
 Hidden/system folders (such as `.obsidian`, `.trash` and `.git`) and the configured Obsidian configuration folder are always ignored. During one-time setup, the configured attachment-folder rule is added if missing, including to existing exclusion lists: a fixed `attachments` folder excludes that root folder, while `./_assets` becomes `**/_assets` and matches that folder at any depth. Root/same-folder attachment locations add no exclusion. Each folder entry includes its descendants; a trailing `/` is optional. User-defined exclusions are retained. Setup completion is saved so a later deliberate removal is respected. Add your template folder if template source files should not be tracked; unrendered Templater expressions in frontmatter are deferred automatically.
 
-**Complete current session**, **Complete all sessions** and explicit **Save current file / Ctrl+S** finish changed sessions. Autosave alone does not.
+**Complete current session**, **Complete all sessions** and explicit **Save current file / Ctrl+S** finish changed sessions. Autosave alone does not. On mobile, switching apps also triggers completion. If Obsidian has not saved the note yet or the operating system suspends the app, the update may still be pending when a sync starts.
 
 **External changes** is saved with the vault settings in the plugin data.json. Devices that sync this file use the same policy when the plugin loads. **Track only while Obsidian is open** (default) accepts changes already present at startup as the new baseline, leaving both fields untouched. Live file events include indirect edits from Tasks, Bases and Properties. Obsidian does not identify the writer, so a pull while Obsidian is running can also count. **Always track** also catches up at startup using the local file modification time, which can reflect a pull. **Never track** accepts file changes of unknown origin as the new baseline. Obsidian reports some Properties and Bases edits through the same file events as external programs. Already recorded editor sessions are still recovered in all modes.
 

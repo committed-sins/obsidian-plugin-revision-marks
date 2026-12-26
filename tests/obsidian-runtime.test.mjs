@@ -151,7 +151,7 @@ test('editor integration counts only full-note user input; leaving commits nativ
     assert.equal(callbacks.size, 0);
 });
 
-test('save command and Bases/properties complete sessions; quit and Android background defer metadata safely', async () =>
+test('save command, Bases, Properties and Android background complete saved sessions safely', async () =>
 {
     const originals = new Map(
         ['localStorage', 'document', 'window'].map((name) => [
@@ -330,18 +330,16 @@ test('save command and Bases/properties complete sessions; quit and Android back
         edit('before hiding');
         document.visibilityState = 'hidden';
         await view.save();
-        domCallbacks.get('document:visibilitychange')();
-        await wait(60);
-        assert.equal(fm().updated_count, 8);
+        await domCallbacks.get('document:visibilitychange')();
+        assert.equal(fm().updated_count, 9);
         document.visibilityState = 'visible';
         domCallbacks.get('document:visibilitychange')();
         await wait(60);
         assert.equal(fm().updated_count, 9);
         edit('before Android blur');
         await view.save();
-        domCallbacks.get('window:blur')();
-        await wait(60);
-        assert.equal(fm().updated_count, 9);
+        await domCallbacks.get('window:blur')();
+        assert.equal(fm().updated_count, 10);
         domCallbacks.get('window:pagehide')();
         await wait(60);
         domCallbacks.get('window:focus')();

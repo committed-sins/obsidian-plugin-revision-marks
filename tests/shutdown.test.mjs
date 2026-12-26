@@ -437,26 +437,97 @@ test('queued completion is cancelled by quit; journal recovery completes once on
     });
 });
 
-test('mobile background checkpoints only; returning completes a saved session', async () =>
+test('mobile background completes a saved session before returning, once across duplicate events', async () =>
 {
     await fixture(async (f) =>
     {
         f.edit();
         await f.view.save();
-        const saved = f.disk();
         f.document.visibilityState = 'hidden';
-        f.callbacks.get('document:visibilitychange')();
+        const background = f.callbacks.get('document:visibilitychange')();
         f.callbacks.get('window:blur')();
         f.callbacks.get('window:pagehide')();
-        await wait(60);
-        assert.equal(f.disk(), saved);
-        assert.equal(f.writes(), 0);
+        await background;
+        const metadata = JSON.parse(info(f.disk()).frontmatter);
+        assert.equal(metadata.revision, 2);
+        assert.equal(metadata.updated, new Date(f.view.file.stat.mtime).toISOString());
+        assert.ok(f.disk().endsWith('edited body must survive'));
+        assert.equal(f.writes(), 1);
+        assert.equal(f.pending().length, 0);
         assert.equal(f.saves(), 1);
         f.document.visibilityState = 'visible';
         f.callbacks.get('document:visibilitychange')();
         await wait(60);
         assert.equal(f.writes(), 1);
         assert.equal(f.saves(), 1);
+    });
+});
+
+test('mobile blur waits for an existing native save without invoking another save', async () =>
+{
+    await fixture(async (f) =>
+    {
+        f.edit();
+        let release;
+        const gate = new Promise((resolve) =>
+        {
+            release = resolve;
+        });
+        f.view.savePromise = gate.then(() =>
+        {
+            f.view.savePromise = null;
+            return f.view.save();
+        });
+        const background = f.callbacks.get('window:blur')();
+        await wait(20);
+        assert.equal(f.writes(), 0);
+        release();
+        await background;
+        assert.equal(f.saves(), 1);
+        assert.equal(f.writes(), 1);
+        assert.equal(JSON.parse(info(f.disk()).frontmatter).revision, 2);
+    });
+});
+
+test('mobile blur keeps unsaved changes pending until Obsidian saves them', async () =>
+{
+    await fixture(async (f) =>
+    {
+        const saved = f.disk();
+        f.edit();
+        await f.callbacks.get('window:blur')();
+        assert.equal(f.disk(), saved);
+        assert.equal(f.saves(), 0);
+        assert.equal(f.writes(), 0);
+        assert.equal(f.pending().length, 1);
+        await f.view.save();
+        f.callbacks.get('window:focus')();
+        await f.complete();
+        assert.equal(f.writes(), 1);
+        assert.equal(f.saves(), 1);
+        assert.ok(f.disk().endsWith('edited body must survive'));
+    });
+});
+
+test('mobile blur defers a cleared editor and recovers the saved body on restart', async () =>
+{
+    await fixture(async (f) =>
+    {
+        f.edit();
+        await f.view.save();
+        const saved = f.disk();
+        f.clearMode();
+        await f.callbacks.get('window:blur')();
+        assert.equal(f.disk(), saved);
+        assert.equal(f.writes(), 0);
+        assert.equal(f.pending().length, 1);
+        await f.end();
+        f.setContent(saved);
+        f.start();
+        await f.complete();
+        assert.equal(f.writes(), 1);
+        assert.equal(f.saves(), 1);
+        assert.ok(f.disk().endsWith('edited body must survive'));
     });
 });
 
