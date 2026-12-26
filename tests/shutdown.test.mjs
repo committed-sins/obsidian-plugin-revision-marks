@@ -1177,6 +1177,31 @@ test('external change modes distinguish startup catch-up from live file changes'
     }
 });
 
+test('a pulled note reported before the startup scan keeps both fields until a live edit', async () =>
+{
+    await fixture(async (f) =>
+    {
+        f.api.externalChanges = 'while-open';
+        await f.complete();
+        await f.end();
+        const pulled = note('pulled while closed');
+        f.setDisk(pulled);
+        f.setContent(pulled);
+        f.start();
+        f.setMode('preview');
+        await f.callbacks.get('vault:modify')(f.view.file);
+        await f.complete();
+        assert.equal(f.writes(), 0);
+        assert.equal(f.disk(), pulled);
+
+        f.setDisk(note('changed while open'));
+        f.setContent(f.disk());
+        await f.callbacks.get('vault:modify')(f.view.file);
+        assert.equal(f.writes(), 1);
+        assert.equal(JSON.parse(info(f.disk()).frontmatter).revision, 2);
+    });
+});
+
 test('Never still recovers an editor session saved just before mobile quit', async () =>
 {
     await fixture(async (f) =>

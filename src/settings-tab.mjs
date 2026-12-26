@@ -175,7 +175,7 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
         group.addSetting((setting) =>
         {
             setting.setDesc(
-                'Sync tools and scripts can change notes outside Obsidian. Limit tracking on this device to avoid extra timestamp and revision updates after those changes.',
+                'By default, changes already present at startup leave both fields untouched. A sync while Obsidian is open can still update them. Always track also counts startup changes using the local file modification time.',
             );
         });
         group.addSetting((setting) => this.renderExternalChanges(setting));

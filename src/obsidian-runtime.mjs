@@ -118,6 +118,17 @@ export function startEditSessions(app, api)
         linkFingerprint: linkUpdates?.fingerprint,
         matchesLinkUpdate: linkUpdates?.matches,
     });
+    // Obsidian may emit modify or metadata events before the paced startup scan.
+    // Capture only changed stats, so a later write can still count as a live edit.
+    const startupChanges = new Map();
+    if (api.externalChanges === 'while-open') {
+        for (const path of tracker.knownPaths()) {
+            const mtime = fileAt(path)?.stat?.mtime;
+            if (Number.isFinite(mtime) && mtime !== tracker.baseline(path).mtime) {
+                startupChanges.set(path, mtime);
+            }
+        }
+    }
     const scheduleCheckpoint = () =>
     {
         clearTimeout(checkpointTimer);
@@ -176,11 +187,15 @@ export function startEditSessions(app, api)
                 // Wait for matching indexed offsets instead of guessing from stale links.
                 // Quit recovery remains conservative if indexing never catches up.
                 if (linkUpdate && !linkUpdates.ready(path, text)) return;
+                const atStartup = startupChanges.has(path) ?
+                    startupChanges.get(path) === mtime :
+                    startup;
                 await tracker.observe(path, text, Number.isFinite(mtime) ? mtime : Date.now(), {
                     linkUpdate,
-                    startup,
+                    startup: atStartup,
                     created: newFiles.has(path),
                 });
+                startupChanges.delete(path);
                 if (tracker.baseline(path)) newFiles.delete(path);
                 linkUpdates?.complete(path);
                 scheduleCheckpoint();
@@ -408,6 +423,7 @@ export function startEditSessions(app, api)
             if (++batch % 16 === 0) await new Promise((resolve) => setTimeout(resolve, 20));
             if (batch % 128 === 0) await tracker.checkpoint();
         }
+        startupChanges.clear();
         await tracker.checkpoint();
     };
     initializationTimer = setTimeout(() =>

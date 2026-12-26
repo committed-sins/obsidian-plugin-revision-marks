@@ -121,7 +121,7 @@ test('standalone lifecycle waits for layout, supplies its own owner, and complet
     await f.ready();
     assert.equal(f.events[0][0], 'start');
     assert.equal(f.events[0][1].owner, f.plugin);
-    assert.equal(f.events[0][1].externalChanges, 'always');
+    assert.equal(f.events[0][1].externalChanges, 'while-open');
     assert.equal(f.events[0][1].initialRevision, 0);
     assert.equal(f.events[0][1].countRenames, true);
     assert.equal(f.events[0][1].countLinkUpdates, false);
@@ -582,16 +582,16 @@ test('external change mode persists on the device, outside shared vault settings
         f.plugin.app.vault = vault;
         await f.plugin.onload();
         await f.ready();
-        assert.equal(f.events[0][1].externalChanges, 'always');
-        await f.plugin.applySettings({ ...f.plugin.settings, externalChanges: 'while-open' });
+        assert.equal(f.events[0][1].externalChanges, 'while-open');
+        await f.plugin.applySettings({ ...f.plugin.settings, externalChanges: 'always' });
         const saved = f.events.find((event) => event[0] === 'save-settings')[1];
         assert.equal(Object.hasOwn(saved, 'externalChanges'), false);
-        assert.equal(f.events.at(-1)[1].externalChanges, 'while-open');
+        assert.equal(f.events.at(-1)[1].externalChanges, 'always');
         await f.plugin.onunload();
         const restarted = fixture(saved);
         restarted.plugin.app.vault = vault;
         await restarted.plugin.onload();
-        assert.equal(restarted.plugin.settings.externalChanges, 'while-open');
+        assert.equal(restarted.plugin.settings.externalChanges, 'always');
         await restarted.plugin.onunload();
     } finally {
         if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor);
