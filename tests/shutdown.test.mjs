@@ -997,6 +997,7 @@ test('Properties edits in reading view complete even with an absent or stale hid
 {
     await fixture(async (f) =>
     {
+        f.api.fileChangeDelayMs = 20;
         await f.complete(); // Establish the known baseline.
         f.setMode('preview');
         f.view.editor = undefined;
@@ -1180,6 +1181,7 @@ test('external writes to an open note produce a file-change log entry when the s
 {
     await fixture(async (f) =>
     {
+        f.api.fileChangeDelayMs = 20;
         f.api.activityLog = createActivityLog(globalThis.localStorage, 'external');
         await f.complete();
         for (const body of ['outside edit one', 'outside edit two']) {
@@ -1187,15 +1189,92 @@ test('external writes to an open note produce a file-change log entry when the s
             f.setContent(f.disk());
             await f.callbacks.get('vault:modify')(f.view.file);
         }
-        assert.deepEqual(f.api.activityLog.read(), []);
+        assert.match(f.api.activityLog.read()[0], /File change pending/);
         f.setMode('preview');
         await wait(250);
         const entries = f.api.activityLog.read();
-        assert.equal(entries.length, 1);
+        assert.equal(entries.length, 2);
         assert.match(
-            entries[0],
+            entries[1],
             /File change detected \| notes\/synthetic\.md\n    updated .*; revision 1 .* 2$/,
         );
+    });
+});
+
+test('a second device receiving text then updated properties never writes its own stamp', async () =>
+{
+    await fixture(async (f) =>
+    {
+        f.api.externalChanges = 'while-open';
+        f.api.activityLog = createActivityLog(globalThis.localStorage, 'receiver');
+        await f.complete();
+        f.setMode('preview');
+        const incoming = note('remote edit');
+        f.setDisk(incoming);
+        f.setContent(incoming);
+        await f.callbacks.get('vault:modify')(f.view.file);
+        assert.equal(f.writes(), 0);
+        assert.equal(f.pending().length, 1);
+        assert.match(f.api.activityLog.read()[0], /Waiting 5s/);
+        const stamped = incoming.replace('"revision":1', '"revision":2')
+            .replace('"updated":"2020-01-01"', '"updated":"2026-01-01"');
+        f.setDisk(stamped);
+        f.setContent(stamped);
+        await f.callbacks.get('vault:modify')(f.view.file);
+        assert.equal(f.pending().length, 0);
+        assert.equal(f.writes(), 0);
+        assert.equal(f.disk(), stamped);
+        assert.match(f.api.activityLog.read()[1], /Incoming metadata accepted/);
+    });
+});
+
+test('a local editor session takes precedence over a pending file observation', async () =>
+{
+    await fixture(async (f) =>
+    {
+        await f.complete();
+        f.setDisk(note('initial file change'));
+        f.setContent(f.disk());
+        await f.callbacks.get('vault:modify')(f.view.file);
+        f.edit(note('local edit'));
+        await f.view.save();
+        f.setMode('preview');
+        await wait(220);
+        assert.equal(f.writes(), 1);
+        assert.equal(JSON.parse(info(f.disk()).frontmatter).revision, 2);
+        assert.ok(f.disk().endsWith('local edit'));
+    });
+});
+
+test('a concurrent merge preserves the editor journal and reports pending work across restart', async () =>
+{
+    await fixture(async (f) =>
+    {
+        f.api.activityLog = createActivityLog(globalThis.localStorage, 'merge');
+        await f.complete();
+        f.edit(note('local edit'));
+        await f.view.save();
+        const merged = note('local edit and incoming text').replace('"revision":1', '"revision":2');
+        f.setDisk(merged);
+        f.setContent(merged);
+        await f.callbacks.get('vault:modify')(f.view.file);
+        const summary = await f.complete();
+        assert.deepEqual(summary, { updated: 0, pending: [f.view.file.path] });
+        assert.equal(f.disk(), merged);
+        assert.equal(f.writes(), 0);
+        await f.end();
+        f.start();
+        await f.complete();
+        assert.equal(f.pending().length, 1);
+        assert.equal(f.writes(), 0);
+        const entries = f.api.activityLog.read();
+        assert.equal(entries.filter(entry => entry.includes('Session deferred')).length, 1);
+        assert.ok(entries.every(entry => !entry.includes('local edit')));
+        f.edit(merged + ' reviewed');
+        await f.view.save();
+        assert.deepEqual(await f.complete(), { updated: 1, pending: [] });
+        assert.equal(JSON.parse(info(f.disk()).frontmatter).revision, 3);
+        assert.ok(f.disk().endsWith('local edit and incoming text reviewed'));
     });
 });
 
@@ -1242,7 +1321,9 @@ test('external change modes distinguish startup catch-up from live file changes'
 
             f.setDisk(f.disk().replace('changed while closed', 'changed while open'));
             f.setContent(f.disk());
+            f.api.fileChangeDelayMs = 20;
             await f.callbacks.get('vault:modify')(f.view.file);
+            await wait(60);
             assert.equal(f.writes(), startupWrites + liveWrites, mode);
         });
     }
@@ -1268,6 +1349,7 @@ test('a pulled note reported before the startup scan keeps both fields until a l
         f.setDisk(note('changed while open'));
         f.setContent(f.disk());
         await f.callbacks.get('vault:modify')(f.view.file);
+        await f.complete();
         assert.equal(f.writes(), 1);
         assert.equal(JSON.parse(info(f.disk()).frontmatter).revision, 2);
     });

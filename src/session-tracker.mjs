@@ -1,6 +1,7 @@
 // Device-local session state, content comparisons and idempotent recovery.
 // File access and application behavior are supplied by the runtime adapter.
 import { eligibleNote } from './note-paths.mjs';
+import { recordActivity } from './activity-log.mjs';
 import {
     comparableContent,
     hasPendingTemplateFrontmatter,
@@ -184,6 +185,12 @@ export function createSessionTracker({
         if (hasPendingTemplateFrontmatter(before, api) || hasPendingTemplateFrontmatter(after, api))
             return;
         const session = sessions.get(path) ?? {};
+        if (session.record?.conflict) {
+            // A new edit starts from the version the user now sees after the merge.
+            session.before = before;
+            session.record = undefined;
+            session.editorStartBaseline = undefined;
+        }
         if (session.before === undefined) {
             session.before = before;
             // Capture before the startup scan or a modify event can advance the baseline.
@@ -214,7 +221,7 @@ export function createSessionTracker({
         path,
         text,
         mtime,
-        { linkUpdate = false, created = false, startup = false } = {},
+        { linkUpdate = false, created = false, startup = false, fileChangeDelay = 0 } = {},
     ) =>
     {
         const location = locationOf(path);
@@ -256,12 +263,21 @@ export function createSessionTracker({
                 remember(path, contentHash, metadata, mtime, linkHash);
                 return;
             }
-            if (
-                contentHash === previous.hash ||
-                metadata.count !== previous.count ||
-                metadata.updated !== previous.updated
-            ) {
+            const stamped = metadata.count !== previous.count ||
+                metadata.updated !== previous.updated;
+            if (contentHash === previous.hash || stamped) {
                 // Metadata-only changes and already-stamped sync changes do not create another edit.
+                if (
+                    stamped && !session?.before && session?.record?.source !== 'editor' &&
+                    (contentHash !== previous.hash || session?.record?.source === 'file')
+                ) {
+                    recordActivity(
+                        api,
+                        path,
+                        'Incoming metadata accepted',
+                        'A managed property changed. No additional revision.',
+                    );
+                }
                 remember(path, contentHash, metadata, mtime, linkHash);
                 if (
                     session?.record?.source === 'file' && !session.renamedAt &&
@@ -285,8 +301,27 @@ export function createSessionTracker({
             const skipExternal = api.externalChanges === 'never' ||
                 (startup && api.externalChanges === 'while-open');
             if (skipExternal && !confirmedLinkUpdate && !session?.record?.creation) {
+                recordActivity(
+                    api,
+                    path,
+                    'Baseline updated',
+                    startup ?
+                        'Startup change accepted without writing properties.' :
+                        'Unattributed file change accepted without writing properties.',
+                );
                 remember(path, contentHash, metadata, mtime, linkHash);
                 return;
+            }
+            if (session?.record?.latestHash === contentHash && !confirmedLinkUpdate) return;
+            const waitForSync = fileChangeDelay > 0 && !startup && !confirmedLinkUpdate &&
+                !session?.record?.creation;
+            if (waitForSync && !session?.record?.waitUntil) {
+                recordActivity(
+                    api,
+                    path,
+                    'File change pending',
+                    `Waiting ${fileChangeDelay / 1000}s for incoming properties.`,
+                );
             }
             const editedAt = new Date(mtime).toISOString();
             sessions.set(path, {
@@ -298,6 +333,7 @@ export function createSessionTracker({
                     editedAt,
                     comparisonVersion: 2,
                     source: 'file',
+                    waitUntil: waitForSync ? Date.now() + fileChangeDelay : undefined,
                     creation: session?.record?.creation ?? session?.creation,
                     timestampOnly: Boolean(confirmedLinkUpdate) && api.countLinkUpdates === false,
                     linkRewrite: Boolean(confirmedLinkUpdate),
@@ -318,6 +354,12 @@ export function createSessionTracker({
             (contentHash !== record.baselineHash || session.renamedAt);
         return initialRevision + (changedSinceCreation ? 1 : 0);
     };
+    const pendingUntil = (path) =>
+    {
+        const session = sessions.get(path);
+        if (session?.before !== undefined || session?.renamedAt) return;
+        if (session?.record?.source === 'file') return session.record.waitUntil;
+    };
     const finish = (path, { force = false, shutdown = false } = {}) =>
     {
         const location = locationOf(path);
@@ -326,6 +368,7 @@ export function createSessionTracker({
             if (!current(location)) return;
             path = location.path;
             if (!available || (!force && isActive(path))) return;
+            if (!force && pendingUntil(path) > Date.now()) return;
             const session = sessions.get(path);
             if (!session) return;
             await snapshot(session, path);
@@ -422,6 +465,25 @@ export function createSessionTracker({
                 metadata.count !== record.initial.count ||
                 metadata.updated !== record.initial.updated
             ) {
+                if (record.source === 'editor' && contentHash !== record.latestHash) {
+                    if (!record.conflict) {
+                        recordActivity(
+                            api,
+                            path,
+                            'Session deferred',
+                            'Incoming properties and content differ from the last saved session state.',
+                        );
+                    }
+                    record.conflict = true;
+                    save();
+                    return;
+                }
+                recordActivity(
+                    api,
+                    path,
+                    'Incoming metadata accepted',
+                    'A managed property changed. No additional revision.',
+                );
                 remember(path, canonicalHash, metadata, mtime, linkHash);
                 sessions.delete(path);
                 save();
@@ -471,6 +533,7 @@ export function createSessionTracker({
             const updateTimestamp = !Number.isFinite(existingTime) || existingTime < proposedTime;
             // Compare instants, not timezone spellings; never move a valid stamp backwards.
             // Compare the formatted value so sub-second mtime differences don't cause rewrites.
+            delete record.waitUntil;
             record.intent = {
                 count: revisionForCompletion(
                     metadata,
@@ -628,6 +691,7 @@ export function createSessionTracker({
         baseline: (path) => baselines.get(path),
         knownPaths: () => [...baselines.keys()],
         hasEditorChanges: (path) => sessions.get(path)?.before !== undefined,
+        pendingUntil,
         paths: () => [...sessions.keys()],
         idle: () => queue,
     };

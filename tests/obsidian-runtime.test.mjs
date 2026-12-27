@@ -259,6 +259,7 @@ test('save command, Bases, Properties and Android background complete saved sess
         formatDate: (value) => value,
         properties: { created: 'created', updated: 'updated', revision: 'updated_count' },
         Platform: { isMobile: true },
+        fileChangeDelayMs: 20,
         EditorView: { updateListener: { of: (callback) => callback } },
         editorInfoField: 'info',
         Notice: class
@@ -293,6 +294,7 @@ test('save command, Bases, Properties and Android background complete saved sess
         file.stat.mtime += 1000;
         const expectedMtime = new Date(file.stat.mtime).toISOString();
         await callbacks.get('vault:modify')(file);
+        await wait(60);
         assert.equal(fm().updated_count, 5);
         assert.equal(fm().updated, expectedMtime);
         active = file;

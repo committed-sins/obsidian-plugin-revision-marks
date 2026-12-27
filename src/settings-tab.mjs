@@ -224,7 +224,7 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
     renderActivityLog(setting)
     {
         setting.setName('Activity log');
-        setting.setDesc('View recent metadata updates on this device.');
+        setting.setDesc('View recent updates, deferred changes and sync decisions on this device.');
         setting.addButton((button) =>
         {
             button.setButtonText('Show activity log');

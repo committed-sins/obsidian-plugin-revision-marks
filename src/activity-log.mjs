@@ -1,5 +1,16 @@
 export const ACTIVITY_LOG_LIMIT = 500;
 
+export function recordActivity(api, path, reason, details)
+{
+    if (!api.activityLog) return;
+    try {
+        api.activityLog.record(activityLine(new Date().toISOString(), path, reason, details));
+    } catch (error) {
+        // A diagnostic failure must never prevent a note update or recovery.
+        console.warn('Revision Marks could not record the activity entry', error.name);
+    }
+}
+
 export function createActivityLog(storage, vaultIdentity)
 {
     const key = 'revision-marks.activity.v1:' + encodeURIComponent(vaultIdentity);
