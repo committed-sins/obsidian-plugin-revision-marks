@@ -91,6 +91,7 @@ function fixture(data = {})
             complete: (path) =>
             {
                 events.push(['complete', path]);
+                return { updated: 2, pending: ['notes/Waiting.md'] };
             },
             pendingPaths: () => [],
         };
@@ -136,8 +137,9 @@ test('standalone lifecycle waits for layout, supplies its own owner, and complet
     assert.equal(f.events.length, 1);
     current.checkCallback(false);
     assert.deepEqual(f.events.at(-1), ['complete', 'notes/Example.md']);
-    f.commands.find((command) => command.id === 'complete-all-sessions').callback();
+    await f.commands.find((command) => command.id === 'complete-all-sessions').callback();
     assert.deepEqual(f.events.at(-1), ['complete', undefined]);
+    assert.match(f.notices.at(-1), /2 updated .* 1 pending\nnotes\/Waiting.md/);
     await f.plugin.onunload();
     assert.deepEqual(f.events.at(-1), ['stop']);
 });

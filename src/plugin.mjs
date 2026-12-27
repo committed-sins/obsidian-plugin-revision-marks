@@ -88,7 +88,7 @@ export default class RevisionMarksPlugin extends Plugin
         this.addCommand({
             id: 'complete-all-sessions',
             name: 'Complete all sessions',
-            callback: () => this.runtime?.complete(),
+            callback: () => this.completeAllSessions(),
         });
     }
 
@@ -105,7 +105,7 @@ export default class RevisionMarksPlugin extends Plugin
         modal.modalEl.addClass('revision-marks-activity-modal');
         modal.setTitle('Revision Marks activity log');
         modal.contentEl.createEl('p', {
-            text: `Last ${ACTIVITY_LOG_LIMIT} metadata updates on this device. Newest first.`,
+            text: `Last ${ACTIVITY_LOG_LIMIT} events on this device. Newest first.`,
         });
         if (entries.length) {
             modal.contentEl.createEl('pre', {
@@ -113,9 +113,23 @@ export default class RevisionMarksPlugin extends Plugin
                 text: entries.reverse().map(formatActivityEntry).join('\n'),
             });
         } else {
-            modal.contentEl.createEl('p', { text: 'No metadata updates recorded yet.' });
+            modal.contentEl.createEl('p', { text: 'No activity recorded yet.' });
         }
         modal.open();
+    }
+
+    async completeAllSessions()
+    {
+        const runtime = this.runtime;
+        if (!runtime) return;
+        const result = await runtime.complete();
+        if (!result) {
+            new Notice('Revision Marks could not finish all sessions. Check the activity log.');
+            return;
+        }
+        const { updated, pending } = result;
+        const message = `Revision Marks · ${updated} updated · ${pending.length} pending`;
+        new Notice(pending.length ? message + '\n' + pending.join('\n') : message, 8000);
     }
 
     completeCurrentSession(checking)

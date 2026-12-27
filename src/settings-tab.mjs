@@ -158,7 +158,8 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
                     },
                     {
                         name: 'Activity log',
-                        desc: 'View recent metadata updates on this device.',
+                        desc:
+                            'View recent updates, deferred changes and sync decisions on this device.',
                         render: (setting) =>
                         {
                             setting.addButton((button) =>
