@@ -84,8 +84,8 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
     {
         setting.setName('Count file renames as revisions');
         setting.setDesc(
-            `Default: ${DEFAULT_SETTINGS.countRenames ? 'On' : 'Off'}. ` +
-                'Includes file renames and moves in the editing session. Folder renames do not create revisions.',
+            'Includes file renames and moves in the editing session. Folder renames do not create revisions.\n' +
+                `Default: ${DEFAULT_SETTINGS.countRenames ? 'On' : 'Off'}.`,
         );
         setting.addToggle((toggle) =>
         {
@@ -103,8 +103,8 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
     {
         setting.setName('Initial revision');
         setting.setDesc(
-            `Default: ${DEFAULT_SETTINGS.initialRevision}. ` +
-                'Starting value for newly created notes. Subsequent content edits add one. Missing counters on existing notes use this value on their next completed change.',
+            'Starting value for newly created notes. Subsequent content edits add one. Missing counters on existing notes use this value on their next completed change.\n' +
+                `Default: ${DEFAULT_SETTINGS.initialRevision}.`,
         );
         setting.addText((input) =>
         {
@@ -124,8 +124,8 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
     {
         setting.setName('Count automatic link updates as revisions');
         setting.setDesc(
-            `Default: ${DEFAULT_SETTINGS.countLinkUpdates ? 'On' : 'Off'}. ` +
-                'Off updates only the timestamp for confirmed automatic link rewrites. Additional content edits and uncertain attribution still count.',
+            'Off updates only the timestamp for confirmed automatic link rewrites. Additional content edits and uncertain attribution still count.\n' +
+                `Default: ${DEFAULT_SETTINGS.countLinkUpdates ? 'On' : 'Off'}.`,
         );
         setting.addToggle((toggle) =>
         {
@@ -143,8 +143,8 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
     {
         setting.setName('Mode');
         setting.setDesc(
-            `Default: ${REVISION_MODES[DEFAULT_SETTINGS.revisionMode]}. ` +
-                'Off updates timestamps only and preserves existing revision values. Counter adds one per changed session.',
+            'Off updates timestamps only and preserves existing revision values. Counter adds one per changed session.\n' +
+                `Default: ${REVISION_MODES[DEFAULT_SETTINGS.revisionMode]}.`,
         );
         setting.addDropdown((dropdown) =>
         {
@@ -165,7 +165,7 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
     renderPropertyName(setting, role, label)
     {
         setting.setName(label);
-        setting.setDesc(`Default: ${DEFAULT_SETTINGS.properties[role]}. ${PROPERTY_DESCRIPTION}`);
+        setting.setDesc(`${PROPERTY_DESCRIPTION}\nDefault: ${DEFAULT_SETTINGS.properties[role]}.`);
         setting.addText((input) =>
         {
             input.setValue(this.draft.properties[role]);
@@ -198,8 +198,8 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
     {
         setting.setName('External changes');
         setting.setDesc(
-            `Default: ${EXTERNAL_CHANGE_MODES[DEFAULT_SETTINGS.externalChanges]}. ` +
-                'Applies across this vault. Always track also counts changes detected at startup. Never track skips file changes of unknown origin. Recorded editing sessions are recovered in every mode.',
+            'Applies across this vault. Always track also counts changes detected at startup. Never track skips file changes of unknown origin. Recorded editing sessions are recovered in every mode.\n' +
+                `Default: ${EXTERNAL_CHANGE_MODES[DEFAULT_SETTINGS.externalChanges]}.`,
         );
         setting.addDropdown((dropdown) =>
         {
@@ -218,8 +218,8 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
     {
         setting.setName('Excluded folders');
         setting.setDesc(
-            'Default: empty unless Obsidian uses a dedicated attachment folder. Setup adds that folder automatically.\n' +
-                'One folder per line, including its subfolders. Use **/_assets/ for that folder at any depth. Hidden/system folders are always ignored.',
+            'One folder per line, including its subfolders. Use **/_assets/ for that folder at any depth. Hidden/system folders are always ignored.\n' +
+                'Default: empty unless Obsidian uses a dedicated attachment folder. Setup adds that folder automatically.',
         );
         setting.addTextArea((input) =>
         {

@@ -341,18 +341,22 @@ test('revision dropdown defaults to Counter and applies Off with a disabled prop
     };
     f.tabs[0].display();
     assert.equal(controls.get('Excluded folders').value, '');
-    assert.match(controls.get('Created property').description, /^Default: created\./);
-    assert.match(controls.get('Mode').description, /^Default: Counter\./);
-    assert.match(controls.get('Initial revision').description, /^Default: 0\./);
-    assert.match(controls.get('Count file renames as revisions').description, /^Default: On\./);
-    assert.match(
-        controls.get('Count automatic link updates as revisions').description,
-        /^Default: Off\./,
-    );
-    assert.match(
-        controls.get('External changes').description,
-        /^Default: Track only while Obsidian is open\./,
-    );
+    const defaults = {
+        'Created property': 'created',
+        'Updated property': 'updated',
+        'Revision property': 'revision',
+        Mode: 'Counter',
+        'Initial revision': '0',
+        'Count file renames as revisions': 'On',
+        'Count automatic link updates as revisions': 'Off',
+        'External changes': 'Track only while Obsidian is open',
+    };
+    for (const [name, value] of Object.entries(defaults)) {
+        const [description, ...lines] = controls.get(name).description.split('\n');
+        assert.ok(description.length > 0);
+        assert.deepEqual(lines, [`Default: ${value}.`]);
+    }
+    assert.match(controls.get('Excluded folders').description, /\nDefault: empty unless .+$/);
     let activityLogOpened = false;
     f.plugin.showActivityLog = () =>
     {
