@@ -4,6 +4,14 @@
 
 Update timestamps and optional revision counts at the end of a meaningful editing session. Revision Marks compares actual content and waits until you leave a note, switch to reading view or explicitly save, keeping metadata writes out of your typing flow. Unchanged content and complete undo produce no update.
 
+> [!IMPORTANT]
+> **Sync can run before a session ends.** This applies to Obsidian Sync, folder sync tools and Git.
+>
+> - **While editing**, an automatic sync or commit can pick up the saved text before Revision Marks updates the properties.
+> - **When switching apps on mobile**, the sync tool can start before Obsidian finishes writing the properties.
+>
+> With the default settings, a receiving device running Obsidian can count that intermediate version as another edit if both `updated` and `revision` still match its last known values. If either value has changed, Revision Marks normally accepts the incoming version without another increment. For manual sync, let Obsidian save the notes and run **Complete all sessions** before syncing.
+
 ## URL
 
 https://obsidian.md/plugins?id=revision-marks
@@ -32,7 +40,7 @@ Disable other automatic writers of these properties first. Existing notes are no
 
 Hidden/system folders (such as `.obsidian`, `.trash` and `.git`) and the configured Obsidian configuration folder are always ignored. During one-time setup, the configured attachment-folder rule is added if missing, including to existing exclusion lists: a fixed `attachments` folder excludes that root folder, while `./_assets` becomes `**/_assets` and matches that folder at any depth. Root/same-folder attachment locations add no exclusion. Each folder entry includes its descendants; a trailing `/` is optional. User-defined exclusions are retained. Setup completion is saved so a later deliberate removal is respected. Add your template folder if template source files should not be tracked; unrendered Templater expressions in frontmatter are deferred automatically.
 
-**Complete current session**, **Complete all sessions** and explicit **Save current file / Ctrl+S** finish changed sessions. Autosave alone does not. On mobile, switching apps also triggers completion. If Obsidian has not saved the note yet or the operating system suspends the app, the update may still be pending when a sync starts.
+**Complete current session**, **Complete all sessions** and explicit **Save current file / Ctrl+S** finish changed sessions. Autosave alone does not. On mobile, switching apps also triggers completion.
 
 **External changes** is saved with the vault settings in the plugin data.json. Devices that sync this file use the same policy when the plugin loads. **Track only while Obsidian is open** (default) accepts changes already present at startup as the new baseline, leaving both fields untouched. Live file events include indirect edits from Tasks, Bases and Properties. Obsidian does not identify the writer, so a pull while Obsidian is running can also count. **Always track** also catches up at startup using the local file modification time, which can reflect a pull. **Never track** accepts file changes of unknown origin as the new baseline. Obsidian reports some Properties and Bases edits through the same file events as external programs. Already recorded editor sessions are still recovered in all modes.
 
