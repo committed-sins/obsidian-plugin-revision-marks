@@ -38,7 +38,7 @@ export function startEditSessions(app, api)
     let stopped = false,
         closing = false,
         suspended = globalThis.document?.visibilityState === 'hidden';
-    let shutdownCompletion = false,
+    let boundaryCompletion = null,
         quitPromise;
     let checkpointTimer, leavingTimer, initializationTimer;
     const completionRequests = new Set();
@@ -47,7 +47,8 @@ export function startEditSessions(app, api)
         Object.assign(new Error(message), { code: 'SESSION_MARKS_DEFERRED' });
     const assertRunning = (shutdown = false) =>
     {
-        if (stopped || ((closing || suspended) && !(shutdown && shutdownCompletion))) {
+        const allowed = shutdown && boundaryCompletion === (closing ? 'quit' : 'background');
+        if (stopped || ((closing || suspended) && !allowed)) {
             throw deferred('Session completion deferred until the app is active');
         }
     };
@@ -297,22 +298,22 @@ export function startEditSessions(app, api)
             void tracker.remove(file.path);
         }),
     ]);
-    async function completeOnDesktopQuit(nativeWork)
+    async function completeOnBoundary(boundary, nativeWork)
     {
         // Attach the rejection handler immediately, even while journaling.
         const settledNativeWork = Promise.resolve(nativeWork).then(
             () => null,
             (error) => ({ error }),
         );
-        await tracker.checkpoint();
         try {
+            await tracker.checkpoint();
             const failure = await settledNativeWork;
             if (failure) throw failure.error;
             await flushQueue;
             await diskQueue;
             await tracker.idle();
-            if (stopped) return;
-            shutdownCompletion = true;
+            if (stopped || (closing && boundary === 'background')) return;
+            boundaryCompletion = boundary;
             const paths = new Set(tracker.paths());
             app.workspace.iterateAllLeaves(({ view }) =>
             {
@@ -339,7 +340,7 @@ export function startEditSessions(app, api)
         } catch (error) {
             report(error);
         } finally {
-            shutdownCompletion = false;
+            boundaryCompletion = null;
             await tracker.checkpoint();
         }
     }
@@ -359,7 +360,7 @@ export function startEditSessions(app, api)
                 quitPromise = tracker.checkpoint();
             } else {
                 const nativeWork = tasks.promise();
-                quitPromise = completeOnDesktopQuit(nativeWork);
+                quitPromise = completeOnBoundary('quit', nativeWork);
             }
         }
         if (tasks?.add) tasks.add(() => quitPromise);
@@ -368,8 +369,11 @@ export function startEditSessions(app, api)
     refs.push([app.workspace, app.workspace.on('quit', onQuit)]);
     const onMobileBlur = () =>
     {
+        if (stopped || closing || suspended) return;
         suspended = true;
-        void tracker.checkpoint();
+        // Only this boundary may write while suspended. Never force a native editor save.
+        if (api.Platform?.isMobile) return completeOnBoundary('background').catch(report);
+        return tracker.checkpoint();
     };
     const onResume = () =>
     {
@@ -379,8 +383,8 @@ export function startEditSessions(app, api)
     };
     const onHide = () =>
     {
-        if (globalThis.document?.visibilityState === 'hidden') onMobileBlur();
-        else onResume();
+        if (globalThis.document?.visibilityState === 'hidden') return onMobileBlur();
+        onResume();
     };
     globalThis.document?.addEventListener('visibilitychange', onHide);
     globalThis.window?.addEventListener('pagehide', onMobileBlur);
