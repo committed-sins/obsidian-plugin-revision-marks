@@ -21,7 +21,7 @@ The original plugin's v1 journal is compatible only with `created` / `updated` /
 
 ## Lifecycle limits
 
-Desktop quit waits for already-registered native save tasks, then attempts guarded metadata commits. It captures those tasks before registering its own task, avoiding a self-wait. Unsafe views and failed native saves retain recovery work. Unload/mobile background checkpoint only, with completion after safe startup or foreground return. Mobile process termination may interrupt checkpointing.
+Desktop quit waits for already-registered native save tasks, then attempts guarded metadata commits. It captures those tasks before registering its own task, avoiding a self-wait. Unsafe views and failed native saves retain recovery work. Mobile focus loss checkpoints the journal and attempts guarded metadata writes for saved sessions. Unload and mobile quit alone checkpoint pending work. Foreground return or startup retries deferred sessions. Mobile process termination may interrupt either step.
 
 The native save-command wrapper uses an internal Obsidian command because no public post-save event is available. Incoming changes with an already-modified timestamp or counter are not counted again; this is a heuristic, not an atomic multi-device counter. External changes preserving mtime may escape the startup check. These boundaries need live desktop and Android testing.
 
