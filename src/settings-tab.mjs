@@ -1,8 +1,14 @@
 import { Notice, PluginSettingTab } from 'obsidian';
-import { normalizeSettings } from './settings.mjs';
+import { DEFAULT_SETTINGS, normalizeSettings } from './settings.mjs';
 
 const PROPERTY_DESCRIPTION =
     'A top-level frontmatter property name. Existing properties are not renamed automatically.';
+const REVISION_MODES = { off: 'Off', counter: 'Counter' };
+const EXTERNAL_CHANGE_MODES = {
+    always: 'Always track',
+    'while-open': 'Track only while Obsidian is open',
+    never: 'Never track',
+};
 
 function withControlValue(settings, key, value)
 {
@@ -59,7 +65,7 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
         const disabled = () => this.getControlValue('revisionMode') === 'off';
         const property = (key, name) => ({
             name,
-            desc: PROPERTY_DESCRIPTION,
+            desc: `${PROPERTY_DESCRIPTION}\nDefault: ${DEFAULT_SETTINGS.properties[key]}.`,
             control: {
                 type: 'text',
                 key,
@@ -91,18 +97,21 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
                     {
                         name: 'Mode',
                         desc:
-                            'Off updates timestamps only and preserves existing revision values. Counter adds one per changed session.',
+                            `• ${REVISION_MODES.off} — Update timestamps only and keep existing revision values.\n` +
+                            `• ${REVISION_MODES.counter} — Add one revision per changed session.\n` +
+                            `Default: ${REVISION_MODES[DEFAULT_SETTINGS.revisionMode]}.`,
                         control: {
                             type: 'dropdown',
                             key: 'revisionMode',
-                            options: { off: 'Off', counter: 'Counter' },
+                            options: REVISION_MODES,
                         },
                     },
                     property('revision', 'Revision property'),
                     {
                         name: 'Initial revision',
                         desc:
-                            'Starting value for newly created notes. Subsequent content edits add one. Missing counters on existing notes use this value on their next completed change.',
+                            'Starting value for newly created notes. Subsequent content edits add one. Missing counters on existing notes use this value on their next completed change.\n' +
+                            `Default: ${DEFAULT_SETTINGS.initialRevision}.`,
                         control: {
                             type: 'number',
                             key: 'initialRevision',
@@ -116,13 +125,15 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
                     {
                         name: 'Count file renames as revisions',
                         desc:
-                            'Includes file renames and moves in the editing session. Folder renames do not create revisions.',
+                            'Includes file renames and moves in the editing session. Folder renames do not create revisions.\n' +
+                            `Default: ${DEFAULT_SETTINGS.countRenames ? 'On' : 'Off'}.`,
                         control: { type: 'toggle', key: 'countRenames', disabled },
                     },
                     {
                         name: 'Count automatic link updates as revisions',
                         desc:
-                            'Off updates only the timestamp for confirmed automatic link rewrites. Additional content edits and uncertain attribution still count.',
+                            'Off updates only the timestamp for confirmed automatic link rewrites. Additional content edits and uncertain attribution still count.\n' +
+                            `Default: ${DEFAULT_SETTINGS.countLinkUpdates ? 'On' : 'Off'}.`,
                         control: { type: 'toggle', key: 'countLinkUpdates', disabled },
                     },
                 ],
@@ -132,23 +143,30 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
                 cls: 'revision-marks-settings',
                 items: [
                     {
+                        name: 'File changes and sync',
+                        desc:
+                            'Obsidian reports some edits through Tasks, Bases and Properties in the same way as changes from sync tools. These settings apply across the vault. Recorded editing sessions are recovered in every mode.',
+                    },
+                    {
                         name: 'External changes',
                         desc:
-                            'Applies across this vault. The default skips changes already present at startup. Live changes can include edits through Tasks, Bases and Properties as well as sync. Recorded editing sessions are recovered in every mode.',
+                            `• ${EXTERNAL_CHANGE_MODES.always} — Track file changes at startup and while Obsidian is open.\n` +
+                            `• ${
+                                EXTERNAL_CHANGE_MODES['while-open']
+                            } — Skip changes already present at startup.\n` +
+                            `• ${EXTERNAL_CHANGE_MODES.never} — Skip file changes of unknown origin.\n` +
+                            `Default: ${EXTERNAL_CHANGE_MODES[DEFAULT_SETTINGS.externalChanges]}.`,
                         control: {
                             type: 'dropdown',
                             key: 'externalChanges',
-                            options: {
-                                always: 'Always track',
-                                'while-open': 'Track only while Obsidian is open',
-                                never: 'Never track',
-                            },
+                            options: EXTERNAL_CHANGE_MODES,
                         },
                     },
                     {
                         name: 'Excluded folders',
                         desc:
-                            'One folder per line, including its subfolders. Use **/_assets/ for that folder at any depth. Hidden/system folders are always ignored.',
+                            'One folder per line, including its subfolders. Use **/_assets/ for that folder at any depth. Hidden/system folders are always ignored.\n' +
+                            'Default: empty unless Obsidian uses a dedicated attachment folder. Setup adds that folder automatically.',
                         control: {
                             type: 'textarea',
                             key: 'excludedFolders',
