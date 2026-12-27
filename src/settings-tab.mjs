@@ -85,6 +85,7 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
             },
             {
                 type: 'group',
+                cls: 'revision-marks-settings',
                 items: [
                     property('created', 'Created property'),
                     property('updated', 'Updated property'),
@@ -92,6 +93,7 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
             },
             {
                 type: 'group',
+                cls: 'revision-marks-settings',
                 heading: 'Revision tracking',
                 items: [
                     {
