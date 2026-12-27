@@ -10,6 +10,24 @@ const EXTERNAL_CHANGE_MODES = {
     never: 'Never track',
 };
 
+function settingsGroup(heading, description, items)
+{
+    const introduction = {
+        name: heading,
+        desc: description,
+        render: (setting) =>
+        {
+            setting.setName('').setDesc(description);
+        },
+    };
+    return {
+        type: 'group',
+        cls: 'revision-marks-settings',
+        heading,
+        items: [introduction, ...items],
+    };
+}
+
 function withControlValue(settings, key, value)
 {
     if (key in settings.properties) {
@@ -74,28 +92,19 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
             },
         });
         return [
-            {
-                type: 'group',
-                items: [{
-                    name: 'Track editing sessions, not autosaves',
-                    desc:
-                        'Timestamps and optional revision counts update when you leave, switch to reading view or explicitly save a note.\n' +
-                        'Unchanged content and complete undo produce no update. Settings are saved when you leave this tab.',
-                }],
-            },
-            {
-                type: 'group',
-                cls: 'revision-marks-settings',
-                items: [
+            settingsGroup(
+                'Editing sessions',
+                'Leaving a changed note, switching to reading view or saving explicitly ends the session.\n' +
+                    'Settings are saved when you leave this tab.',
+                [
                     property('created', 'Created property'),
                     property('updated', 'Updated property'),
                 ],
-            },
-            {
-                type: 'group',
-                cls: 'revision-marks-settings',
-                heading: 'Revision tracking',
-                items: [
+            ),
+            settingsGroup(
+                'Revision tracking',
+                'Counter mode adds one revision per changed session. Undoing all changes leaves the revision unchanged.',
+                [
                     {
                         name: 'Mode',
                         desc:
@@ -139,16 +148,12 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
                         control: { type: 'toggle', key: 'countLinkUpdates', disabled },
                     },
                 ],
-            },
-            {
-                type: 'group',
-                cls: 'revision-marks-settings',
-                items: [
-                    {
-                        name: 'File changes and sync',
-                        desc:
-                            'Obsidian reports some edits through Tasks, Bases and Properties in the same way as changes from sync tools. These settings apply across the vault. Recorded editing sessions are recovered in every mode.',
-                    },
+            ),
+            settingsGroup(
+                'File changes and sync',
+                'Obsidian can report edits from Tasks, Bases or Properties just like synced changes.\n' +
+                    'The selected mode applies across the vault. Every mode recovers recorded editing sessions.',
+                [
                     {
                         name: 'External changes',
                         desc:
@@ -190,7 +195,7 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
                         },
                     },
                 ],
-            },
+            ),
         ];
     }
 

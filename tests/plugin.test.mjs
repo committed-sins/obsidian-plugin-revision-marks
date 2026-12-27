@@ -248,10 +248,34 @@ test('declarative settings validate inputs and apply one draft on close', async 
     const controls = new Map(
         items.filter(item => item.control).map(item => [item.control.key, item.control]),
     );
-    assert.equal(
-        groups.find(group => group.heading === 'Revision tracking').items[0].control.key,
-        'revisionMode',
-    );
+    const sections = [
+        ['Editing sessions', 'created'],
+        ['Revision tracking', 'revisionMode'],
+        ['File changes and sync', 'externalChanges'],
+    ];
+    assert.equal(groups.length, sections.length);
+    for (const [index, [heading, key]] of sections.entries()) {
+        const group = groups[index];
+        assert.equal(group.heading, heading);
+        const [description, firstSetting] = group.items;
+        assert.ok(description.desc);
+        const row = {
+            setName(name)
+            {
+                this.name = name;
+                return this;
+            },
+            setDesc(desc)
+            {
+                this.desc = desc;
+                return this;
+            },
+        };
+        description.render(row);
+        assert.equal(row.name, '');
+        assert.equal(row.desc, description.desc);
+        assert.equal(firstSetting.control.key, key);
+    }
     assert.deepEqual(controls.get('revisionMode').options, { off: 'Off', counter: 'Counter' });
     assert.equal(controls.get('initialRevision').type, 'number');
     assert.equal(controls.get('excludedFolders').type, 'textarea');
