@@ -20,7 +20,7 @@ The entry point exports a normal top-level Obsidian plugin class. There is no cl
 | --- | --- |
 | `src/main.mjs` | Export the plugin class for bundling into `main.js`. |
 | `src/plugin.mjs` | Own plugin lifecycle, commands, persisted settings and serialized runtime restarts. |
-| `src/settings-tab.mjs` | Render native setting groups and keep unsaved edits in a draft. |
+| `src/settings-tab.mjs` | Define native setting groups and validate a draft through the declarative Obsidian settings API. |
 | `src/obsidian-runtime.mjs` | Connect editor/vault/window events to the session tracker; coordinate safe desktop quit. |
 | `src/session-tracker.mjs` | Maintain sessions, fingerprints, baselines and write-ahead intentions; decide whether a revision is due. |
 | `src/note-access.mjs` | Await existing native saves, validate current views and metadata, then write properties through `processFrontMatter`. Never invoke a view save. |
@@ -37,7 +37,7 @@ The session tracker remains a state-owning factory with injected file access, ha
 
 ## Persistence and compatibility
 
-Obsidian's `loadData()` / `saveData()` read and write `<vault>/.obsidian/plugins/revision-marks/data.json`. The settings tab only calls `applySettings()` after Save and apply; changing inputs does not mutate live settings.
+Obsidian's `loadData()` / `saveData()` read and write `<vault>/.obsidian/plugins/revision-marks/data.json`. Obsidian renders and indexes `getSettingDefinitions()`. The tab binds controls to a draft through `getControlValue()` and `setControlValue()`. On `hide()` it calls `applySettings()` once if the normalized settings changed. The runtime completes pending sessions under the previous rules before saving.
 
 Device-local state uses `revision-marks.v2:<vault identity>:<property mapping>` and its `:baselines` companion, isolated from the prototype and synced settings. Timestamp-only mode adds `:off` to its namespace. The refactor retains these keys, comparison versions and journal shapes; it does not migrate notes or reinterpret pending sessions.
 

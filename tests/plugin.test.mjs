@@ -234,147 +234,100 @@ test('invalid settings fail without starting or overwriting recovery state', asy
     assert.throws(() => normalizeSettings({ properties: { revision: '__proto__' } }), /non-empty/);
 });
 
-test('revision dropdown defaults to Counter and applies Off with a disabled property-name input', async () =>
+test('declarative settings validate inputs and apply one draft on close', async () =>
 {
-    const f = fixture(),
-        controls = new Map();
-    f.api.Setting = class
-    {
-        setName(name)
-        {
-            this.name = name;
-            return this;
-        }
-        setDesc()
-        {
-            return this;
-        }
-        control(fn)
-        {
-            const control = {
-                options: {},
-                addOption(key, label)
-                {
-                    this.options[key] = label;
-                    return this;
-                },
-                setValue(value)
-                {
-                    this.value = value;
-                    return this;
-                },
-                onChange(fn)
-                {
-                    this.change = fn;
-                    return this;
-                },
-                setDisabled(value)
-                {
-                    this.disabled = value;
-                    return this;
-                },
-                setButtonText()
-                {
-                    return this;
-                },
-                setCta()
-                {
-                    return this;
-                },
-                onClick(fn)
-                {
-                    this.click = fn;
-                    return this;
-                },
-            };
-            controls.set(this.name, control);
-            fn(control);
-            return this;
-        }
-        addToggle(fn)
-        {
-            return this.control(fn);
-        }
-        addDropdown(fn)
-        {
-            return this.control(fn);
-        }
-        addText(fn)
-        {
-            return this.control(fn);
-        }
-        addTextArea(fn)
-        {
-            return this.control(fn);
-        }
-        addButton(fn)
-        {
-            return this.control(fn);
-        }
-    };
-    f.api.SettingGroup = class
-    {
-        setHeading()
-        {
-            return this;
-        }
-        addSetting(fn)
-        {
-            fn(new f.api.Setting());
-            return this;
-        }
-    };
+    const f = fixture();
     await f.plugin.onload();
     await f.ready();
-    f.tabs[0].containerEl = {
-        empty()
-        {},
-        addClass()
-        {},
-        createEl()
-        {},
-    };
-    f.tabs[0].display();
-    assert.equal(controls.get('Excluded folders').value, '');
-    let activityLogOpened = false;
+    const tab = f.tabs[0];
+    const groups = tab.getSettingDefinitions();
+    const items = groups.flatMap(group => group.items);
+    const controls = new Map(
+        items.filter(item => item.control).map(item => [item.control.key, item.control]),
+    );
+    assert.equal(
+        groups.find(group => group.heading === 'Revision tracking').items[0].control.key,
+        'revisionMode',
+    );
+    assert.deepEqual(controls.get('revisionMode').options, { off: 'Off', counter: 'Counter' });
+    assert.equal(controls.get('initialRevision').type, 'number');
+    assert.equal(controls.get('excludedFolders').type, 'textarea');
+    assert.equal(tab.getControlValue('excludedFolders'), '');
+    assert.equal(tab.getControlValue('revisionMode'), 'counter');
+    assert.match(controls.get('created').validate('updated'), /distinct/);
+    assert.match(controls.get('initialRevision').validate(0.5), /Initial revision/);
+    assert.match(controls.get('excludedFolders').validate('../outside'), /vault-relative/);
+
+    let opened = false;
     f.plugin.showActivityLog = () =>
     {
-        activityLogOpened = true;
+        opened = true;
     };
-    controls.get('Activity log').click();
-    assert.equal(activityLogOpened, true);
-    controls.get('Created property').change('unsaved-name');
-    assert.equal(f.plugin.settings.properties.created, 'created');
-    f.tabs[0].display();
-    assert.equal(
-        controls.get('Created property').value,
-        'created',
-        'redrawing discards unsaved edits',
-    );
-    const rename = controls.get('Count file renames as revisions');
-    assert.equal(rename.value, true);
-    rename.change(true);
-    const links = controls.get('Count automatic link updates as revisions');
-    assert.equal(links.value, false);
-    links.change(false);
-    controls.get('Initial revision').change('10000');
-    const mode = controls.get('Mode'),
-        name = controls.get('Revision property');
-    assert.equal(mode.value, 'counter');
-    assert.deepEqual(mode.options, { off: 'Off', counter: 'Counter' });
-    mode.change('off');
-    assert.equal(name.disabled, true);
-    assert.equal(rename.disabled, true);
-    assert.equal(links.disabled, true);
-    assert.equal(controls.get('Initial revision').disabled, true);
+    items.find(item => item.name === 'Activity log').render({
+        addButton(configure)
+        {
+            configure({
+                setButtonText()
+                {},
+                onClick: (click) => click(),
+            });
+        },
+    });
+    assert.equal(opened, true);
+
+    let refreshes = 0;
+    tab.refreshDomState = () =>
+    {
+        refreshes++;
+    };
+    tab.setControlValue('created', 'creation');
+    assert.equal(tab.getControlValue('created'), 'creation');
+    assert.match(controls.get('updated').validate('creation'), /distinct/);
+    tab.setControlValue('excludedFolders', 'private\r\n**/_assets/\n');
+    tab.setControlValue('initialRevision', 10000);
+    tab.setControlValue('countRenames', false);
+    tab.setControlValue('countLinkUpdates', true);
+    tab.setControlValue('revisionMode', 'off');
+    assert.equal(refreshes, 1);
+    for (const key of ['revision', 'initialRevision', 'countRenames', 'countLinkUpdates']) {
+        assert.equal(controls.get(key).disabled(), true);
+    }
     assert.equal(f.plugin.settings.revisionMode, 'counter');
-    await controls.get('Apply settings').click();
-    assert.equal(f.plugin.settings.revisionMode, 'off');
-    assert.equal(f.plugin.settings.countRenames, true);
-    assert.equal(f.plugin.settings.countLinkUpdates, false);
-    assert.equal(f.plugin.settings.initialRevision, 10000);
-    assert.equal(f.events.at(-1)[1].countRenames, true);
-    assert.equal(f.events.at(-1)[1].revisionMode, 'off');
+    assert.equal(f.plugin.settings.properties.created, 'created');
+    await tab.hide();
+    assert.deepEqual(
+        f.plugin.settings,
+        normalizeSettings({
+            properties: { created: 'creation' },
+            excludedFolders: ['private', '**/_assets'],
+            initialRevision: 10000,
+            countRenames: false,
+            countLinkUpdates: true,
+            revisionMode: 'off',
+        }),
+    );
+    assert.equal(f.events.filter(event => event[0] === 'save-settings').length, 1);
+    const afterSave = f.events.length;
+    tab.setControlValue('revisionMode', 'off');
+    await tab.hide();
+    assert.equal(f.events.length, afterSave);
+    await f.plugin.onunload();
+});
+
+test('a refused settings change restores the active values and reports the failure', async () =>
+{
+    const f = fixture();
+    await f.plugin.onload();
+    await f.ready();
+    const tab = f.tabs[0];
+    tab.refreshDomState = () =>
+    {};
+    f.plugin.runtime.pendingPaths = () => ['notes/Unfinished.md'];
+    tab.setControlValue('revisionMode', 'off');
+    await tab.hide();
+    assert.equal(tab.getControlValue('revisionMode'), 'counter');
+    assert.match(f.notices.at(-1), /Pending sessions/);
+    assert.equal(f.events.some(event => event[0] === 'save-settings'), false);
     await f.plugin.onunload();
 });
 

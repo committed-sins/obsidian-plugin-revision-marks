@@ -1,228 +1,165 @@
-import { Notice, PluginSettingTab, SettingGroup } from 'obsidian';
+import { Notice, PluginSettingTab } from 'obsidian';
+import { normalizeSettings } from './settings.mjs';
 
 const PROPERTY_DESCRIPTION =
     'A top-level frontmatter property name. Existing properties are not renamed automatically.';
 
-/** Edits a draft; only Save and apply changes the running plugin's settings. */
+function withControlValue(settings, key, value)
+{
+    if (key in settings.properties) {
+        return { ...settings, properties: { ...settings.properties, [key]: value } };
+    }
+    if (key === 'excludedFolders') {
+        return { ...settings, excludedFolders: value.split(/\r?\n/) };
+    }
+    return { ...settings, [key]: value };
+}
+
+/** Keep changes together so a session never finishes under partially edited rules. */
 export class RevisionMarksSettingsTab extends PluginSettingTab
 {
     draft = null;
-    revisionNameInput = null;
-    renameToggle = null;
-    linkUpdateToggle = null;
-    initialRevisionInput = null;
 
-    display()
+    getControlValue(key)
     {
-        this.containerEl.empty();
-        this.containerEl.addClass('revision-marks-settings');
-        this.draft = {
-            excludedFolders: [...this.plugin.settings.excludedFolders],
-            properties: { ...this.plugin.settings.properties },
-            revisionMode: this.plugin.settings.revisionMode,
-            countRenames: this.plugin.settings.countRenames,
-            countLinkUpdates: this.plugin.settings.countLinkUpdates,
-            initialRevision: this.plugin.settings.initialRevision,
-        };
-        this.revisionNameInput = null;
-        this.renameToggle = null;
-        this.linkUpdateToggle = null;
-        this.initialRevisionInput = null;
-
-        this.renderIntroduction();
-        this.renderTimestampSettings();
-        this.renderRevisionSettings();
-        this.renderGeneralSettings();
+        const settings = this.draft ?? this.plugin.settings;
+        if (key in settings.properties) return settings.properties[key];
+        if (key === 'excludedFolders') return settings.excludedFolders.join('\n');
+        return settings[key];
     }
 
-    renderIntroduction()
+    setControlValue(key, value)
     {
-        new SettingGroup(this.containerEl).addSetting((setting) =>
-        {
-            setting.setName('Track editing sessions, not autosaves');
-            setting.setDesc(
-                'Timestamps and optional revision counts update when you leave, switch to reading view or explicitly save a note.\n' +
-                    'Unchanged content and complete undo produce no update, keeping metadata writes out of your typing flow.',
-            );
-        });
+        this.draft = withControlValue(this.draft ?? this.plugin.settings, key, value);
+        if (key === 'revisionMode') this.refreshDomState();
     }
 
-    renderTimestampSettings()
-    {
-        const group = new SettingGroup(this.containerEl);
-        group.addSetting((setting) =>
-            this.renderPropertyName(setting, 'created', 'Created property')
-        );
-        group.addSetting((setting) =>
-            this.renderPropertyName(setting, 'updated', 'Updated property')
-        );
-    }
-
-    renderRevisionSettings()
-    {
-        const group = new SettingGroup(this.containerEl).setHeading('Revision tracking');
-        group.addSetting((setting) => this.renderRevisionMode(setting));
-        group.addSetting((setting) =>
-            this.renderPropertyName(setting, 'revision', 'Revision property')
-        );
-        group.addSetting((setting) => this.renderInitialRevision(setting));
-        group.addSetting((setting) => this.renderRenameSetting(setting));
-        group.addSetting((setting) => this.renderLinkUpdateSetting(setting));
-    }
-
-    renderRenameSetting(setting)
-    {
-        setting.setName('Count file renames as revisions');
-        setting.setDesc(
-            'Includes file renames and moves in the editing session. Folder renames do not create revisions.',
-        );
-        setting.addToggle((toggle) =>
-        {
-            this.renameToggle = toggle;
-            toggle.setValue(this.draft.countRenames);
-            toggle.setDisabled(this.draft.revisionMode === 'off');
-            toggle.onChange((value) =>
-            {
-                this.draft.countRenames = value;
-            });
-        });
-    }
-
-    renderInitialRevision(setting)
-    {
-        setting.setName('Initial revision');
-        setting.setDesc(
-            'Starting value for newly created notes. Subsequent content edits add one. Missing counters on existing notes use this value on their next completed change.',
-        );
-        setting.addText((input) =>
-        {
-            this.initialRevisionInput = input;
-            input.setValue(String(this.draft.initialRevision));
-            input.setDisabled(this.draft.revisionMode === 'off');
-            input.onChange((value) =>
-            {
-                this.draft.initialRevision = /^\d+$/.test(value.trim()) ?
-                    Number(value.trim()) :
-                    NaN;
-            });
-        });
-    }
-
-    renderLinkUpdateSetting(setting)
-    {
-        setting.setName('Count automatic link updates as revisions');
-        setting.setDesc(
-            'Off updates only the timestamp for confirmed automatic link rewrites. Additional content edits and uncertain attribution still count.',
-        );
-        setting.addToggle((toggle) =>
-        {
-            this.linkUpdateToggle = toggle;
-            toggle.setValue(this.draft.countLinkUpdates);
-            toggle.setDisabled(this.draft.revisionMode === 'off');
-            toggle.onChange((value) =>
-            {
-                this.draft.countLinkUpdates = value;
-            });
-        });
-    }
-
-    renderRevisionMode(setting)
-    {
-        setting.setName('Mode');
-        setting.setDesc(
-            'Off updates timestamps only and preserves existing revision values. Counter adds one per changed session.',
-        );
-        setting.addDropdown((dropdown) =>
-        {
-            dropdown.addOption('off', 'Off');
-            dropdown.addOption('counter', 'Counter');
-            dropdown.setValue(this.draft.revisionMode);
-            dropdown.onChange((value) =>
-            {
-                this.draft.revisionMode = value;
-                this.revisionNameInput?.setDisabled(value === 'off');
-                this.renameToggle?.setDisabled(value === 'off');
-                this.linkUpdateToggle?.setDisabled(value === 'off');
-                this.initialRevisionInput?.setDisabled(value === 'off');
-            });
-        });
-    }
-
-    renderPropertyName(setting, role, label)
-    {
-        setting.setName(label);
-        setting.setDesc(PROPERTY_DESCRIPTION);
-        setting.addText((input) =>
-        {
-            input.setValue(this.draft.properties[role]);
-            input.onChange((value) =>
-            {
-                this.draft.properties[role] = value;
-            });
-            if (role === 'revision') {
-                this.revisionNameInput = input;
-                input.setDisabled(this.draft.revisionMode === 'off');
-            }
-        });
-    }
-
-    renderGeneralSettings()
-    {
-        const group = new SettingGroup(this.containerEl);
-        group.addSetting((setting) => this.renderExcludedFolders(setting));
-        group.addSetting((setting) => this.renderActivityLog(setting));
-        group.addSetting((setting) => this.renderApplyButton(setting));
-    }
-
-    renderExcludedFolders(setting)
-    {
-        setting.setName('Excluded folders');
-        setting.setDesc(
-            'One folder per line, including its subfolders. Use **/_assets/ for that folder at any depth. Hidden/system folders are always ignored.',
-        );
-        setting.addTextArea((input) =>
-        {
-            input.setValue(this.draft.excludedFolders.join('\n'));
-            input.onChange((value) =>
-            {
-                this.draft.excludedFolders = value
-                    .split(/\r?\n/)
-                    .map((line) => line.trim())
-                    .filter(Boolean);
-            });
-        });
-    }
-
-    renderActivityLog(setting)
-    {
-        setting.setName('Activity log');
-        setting.setDesc('View recent metadata updates on this device.');
-        setting.addButton((button) =>
-        {
-            button.setButtonText('Show activity log');
-            button.onClick(() => this.plugin.showActivityLog());
-        });
-    }
-
-    renderApplyButton(setting)
-    {
-        setting.setName('Apply settings');
-        setting.setDesc('Completes pending editing sessions before applying the new rules.');
-        setting.addButton((button) =>
-        {
-            button.setButtonText('Save and apply');
-            button.setCta();
-            button.onClick(() => this.applyDraft());
-        });
-    }
-
-    async applyDraft()
+    validate(key, value)
     {
         try {
-            await this.plugin.applySettings(this.draft);
-            new Notice('Revision Marks settings applied.');
+            normalizeSettings(withControlValue(this.draft ?? this.plugin.settings, key, value));
         } catch (error) {
-            new Notice(error.message, 10000);
+            return error.message;
+        }
+    }
+
+    getSettingDefinitions()
+    {
+        const disabled = () => this.getControlValue('revisionMode') === 'off';
+        const property = (key, name) => ({
+            name,
+            desc: PROPERTY_DESCRIPTION,
+            control: {
+                type: 'text',
+                key,
+                disabled: key === 'revision' ? disabled : false,
+                validate: (value) => this.validate(key, value),
+            },
+        });
+        return [
+            {
+                type: 'group',
+                items: [{
+                    name: 'Track editing sessions, not autosaves',
+                    desc:
+                        'Timestamps and optional revision counts update when you leave, switch to reading view or explicitly save a note.\n' +
+                        'Unchanged content and complete undo produce no update, keeping metadata writes out of your typing flow.',
+                }],
+            },
+            {
+                type: 'group',
+                items: [
+                    property('created', 'Created property'),
+                    property('updated', 'Updated property'),
+                ],
+            },
+            {
+                type: 'group',
+                heading: 'Revision tracking',
+                items: [
+                    {
+                        name: 'Mode',
+                        desc:
+                            'Off updates timestamps only and preserves existing revision values. Counter adds one per changed session.',
+                        control: {
+                            type: 'dropdown',
+                            key: 'revisionMode',
+                            options: { off: 'Off', counter: 'Counter' },
+                        },
+                    },
+                    property('revision', 'Revision property'),
+                    {
+                        name: 'Initial revision',
+                        desc:
+                            'Starting value for newly created notes. Subsequent content edits add one. Missing counters on existing notes use this value on their next completed change.',
+                        control: {
+                            type: 'number',
+                            key: 'initialRevision',
+                            min: 0,
+                            max: Number.MAX_SAFE_INTEGER - 1,
+                            step: 1,
+                            disabled,
+                            validate: (value) => this.validate('initialRevision', value),
+                        },
+                    },
+                    {
+                        name: 'Count file renames as revisions',
+                        desc:
+                            'Includes file renames and moves in the editing session. Folder renames do not create revisions.',
+                        control: { type: 'toggle', key: 'countRenames', disabled },
+                    },
+                    {
+                        name: 'Count automatic link updates as revisions',
+                        desc:
+                            'Off updates only the timestamp for confirmed automatic link rewrites. Additional content edits and uncertain attribution still count.',
+                        control: { type: 'toggle', key: 'countLinkUpdates', disabled },
+                    },
+                ],
+            },
+            {
+                type: 'group',
+                cls: 'revision-marks-settings',
+                items: [
+                    {
+                        name: 'Excluded folders',
+                        desc:
+                            'One folder per line, including its subfolders. Use **/_assets/ for that folder at any depth. Hidden/system folders are always ignored.',
+                        control: {
+                            type: 'textarea',
+                            key: 'excludedFolders',
+                            rows: 8,
+                            validate: (value) => this.validate('excludedFolders', value),
+                        },
+                    },
+                    {
+                        name: 'Activity log',
+                        desc: 'View recent metadata updates on this device.',
+                        render: (setting) =>
+                        {
+                            setting.addButton((button) =>
+                            {
+                                button.setButtonText('Show activity log');
+                                button.onClick(() => this.plugin.showActivityLog());
+                            });
+                        },
+                    },
+                ],
+            },
+        ];
+    }
+
+    async hide()
+    {
+        const draft = this.draft;
+        this.draft = null;
+        if (!draft) return;
+        try {
+            const settings = normalizeSettings(draft);
+            if (JSON.stringify(settings) !== JSON.stringify(this.plugin.settings)) {
+                await this.plugin.applySettings(settings);
+            }
+        } catch (error) {
+            new Notice('Revision Marks could not apply settings. ' + error.message, 10000);
         }
     }
 }
