@@ -352,9 +352,17 @@ test('revision dropdown defaults to Counter and applies Off with a disabled prop
         'External changes': 'Track only while Obsidian is open',
     };
     for (const [name, value] of Object.entries(defaults)) {
-        const [description, ...lines] = controls.get(name).description.split('\n');
-        assert.ok(description.length > 0);
-        assert.deepEqual(lines, [`Default: ${value}.`]);
+        const lines = controls.get(name).description.split('\n');
+        assert.equal(lines.pop(), `Default: ${value}.`);
+        assert.ok(lines.length > 0);
+    }
+    for (const name of ['Mode', 'External changes']) {
+        const { description, options } = controls.get(name);
+        const lines = description.split('\n').slice(0, -1);
+        assert.deepEqual(
+            lines.map((line) => line.split(' — ')[0]),
+            Object.values(options).map((label) => `• ${label}`),
+        );
     }
     assert.match(controls.get('Excluded folders').description, /\nDefault: empty unless .+$/);
     let activityLogOpened = false;

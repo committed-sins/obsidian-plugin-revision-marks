@@ -143,7 +143,8 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
     {
         setting.setName('Mode');
         setting.setDesc(
-            'Off updates timestamps only and preserves existing revision values. Counter adds one per changed session.\n' +
+            `• ${REVISION_MODES.off} — Update timestamps only and keep existing revision values.\n` +
+                `• ${REVISION_MODES.counter} — Add one revision per changed session.\n` +
                 `Default: ${REVISION_MODES[DEFAULT_SETTINGS.revisionMode]}.`,
         );
         setting.addDropdown((dropdown) =>
@@ -186,7 +187,7 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
         group.addSetting((setting) =>
         {
             setting.setDesc(
-                'Changes already present at startup leave both fields untouched in the default mode. While Obsidian is open, edits through Tasks, Bases and Properties can count, as can a running sync.',
+                'Obsidian reports some edits through Tasks, Bases and Properties in the same way as changes from sync tools. These settings apply across the vault. Recorded editing sessions are recovered in every mode.',
             );
         });
         group.addSetting((setting) => this.renderExternalChanges(setting));
@@ -198,7 +199,11 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
     {
         setting.setName('External changes');
         setting.setDesc(
-            'Applies across this vault. Always track also counts changes detected at startup. Never track skips file changes of unknown origin. Recorded editing sessions are recovered in every mode.\n' +
+            `• ${EXTERNAL_CHANGE_MODES.always} — Track file changes at startup and while Obsidian is open.\n` +
+                `• ${
+                    EXTERNAL_CHANGE_MODES['while-open']
+                } — Skip changes already present at startup.\n` +
+                `• ${EXTERNAL_CHANGE_MODES.never} — Skip file changes of unknown origin.\n` +
                 `Default: ${EXTERNAL_CHANGE_MODES[DEFAULT_SETTINGS.externalChanges]}.`,
         );
         setting.addDropdown((dropdown) =>
