@@ -1,4 +1,4 @@
-import { activityLine, describeMetadataChange } from './activity-log.mjs';
+import { describeMetadataChange, recordActivity } from './activity-log.mjs';
 import { propertyNames, revisionEnabled } from './properties.mjs';
 import { comparableContent, sha256 } from './note-content.mjs';
 import { addSessionProperties } from './frontmatter-order.mjs';
@@ -139,10 +139,7 @@ export function createNoteAccess({ app, api, fileAt, viewsFor, writing, assertRu
                 try {
                     const changes = describeMetadataChange(before, after, keys);
                     if (!changes) return;
-                    const timestamp = new Date().toISOString();
-                    api.activityLog.record(
-                        activityLine(timestamp, file.path, context.reason, changes),
-                    );
+                    recordActivity(api, file.path, context.reason, changes);
                 } catch (error) {
                     // Diagnostics cannot turn a successfully saved note into a failed write.
                     console.warn('Revision Marks could not record the activity entry', error.name);

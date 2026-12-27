@@ -40,13 +40,15 @@ Disable other automatic writers of these properties first. Existing notes are no
 
 Hidden/system folders (such as `.obsidian`, `.trash` and `.git`) and the configured Obsidian configuration folder are always ignored. During one-time setup, the configured attachment-folder rule is added if missing, including to existing exclusion lists: a fixed `attachments` folder excludes that root folder, while `./_assets` becomes `**/_assets` and matches that folder at any depth. Root/same-folder attachment locations add no exclusion. Each folder entry includes its descendants; a trailing `/` is optional. User-defined exclusions are retained. Setup completion is saved so a later deliberate removal is respected. Add your template folder if template source files should not be tracked; unrendered Templater expressions in frontmatter are deferred automatically.
 
-**Complete current session**, **Complete all sessions** and explicit **Save current file / Ctrl+S** finish changed sessions. Autosave alone does not. On mobile, switching apps also triggers completion.
+**Complete current session**, **Complete all sessions** and explicit **Save current file / Ctrl+S** finish changed sessions. **Complete all sessions** reports how many notes were updated and lists pending paths. Autosave alone does not. On mobile, switching apps also triggers completion.
 
 **External changes** is saved with the vault settings in the plugin data.json. Devices that sync this file use the same policy when the plugin loads. **Track only while Obsidian is open** (default) accepts changes already present at startup as the new baseline, leaving both fields untouched. Live file events include indirect edits from Tasks, Bases and Properties. Obsidian does not identify the writer, so a pull while Obsidian is running can also count. **Always track** also catches up at startup using the local file modification time, which can reflect a pull. **Never track** accepts file changes of unknown origin as the new baseline. Obsidian reports some Properties and Bases edits through the same file events as external programs. Already recorded editor sessions are still recovered in all modes.
 
+Unattributed live file changes wait up to five seconds for incoming properties before automatic completion. Explicit saves, session commands and app exit or backgrounding can finish sooner. A slower sync can still cause an extra update. If both content and managed properties differ from a pending local edit, Revision Marks keeps the session pending. A new edit starts from the version now visible in the editor.
+
 ## Activity log
 
-Click **Show activity log** in the plugin settings or run **Revision Marks: Show activity log** from the command palette to see the last 500 metadata changes on this device for this vault. Each entry shows the write time, detected reason and note path, with the property changes indented below. The log stays in device storage outside the vault.
+Click **Show activity log** in the plugin settings or run **Revision Marks: Show activity log** from the command palette to see the last 500 events on this device for this vault. The log shows metadata writes, waiting periods, accepted incoming changes and deferred sessions. Each entry lists the time, reason and note path with details indented below. The log stays in device storage outside the vault.
 
 ## Report a problem
 
