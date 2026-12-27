@@ -31,7 +31,9 @@ export default class RevisionMarksPlugin extends Plugin
         this.stopping = false;
         const vault = this.app.vault;
         const identity = vault?.adapter?.getBasePath?.() ?? vault?.getName?.();
-        if (identity) this.activityLog = createActivityLog(globalThis.localStorage, identity);
+        if (identity) {
+            this.activityLog = createActivityLog(globalThis.localStorage, identity);
+        }
         await this.loadSettings();
         this.addSettingTab(new RevisionMarksSettingsTab(this.app, this));
         this.registerCommands();
@@ -165,6 +167,7 @@ export default class RevisionMarksPlugin extends Plugin
                 excludedFolders: this.settings.excludedFolders,
                 properties: this.settings.properties,
                 revisionMode: this.settings.revisionMode,
+                externalChanges: this.settings.externalChanges,
                 countRenames: this.settings.countRenames,
                 countLinkUpdates: this.settings.countLinkUpdates,
                 initialRevision: this.settings.initialRevision,

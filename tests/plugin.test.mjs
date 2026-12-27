@@ -121,6 +121,7 @@ test('standalone lifecycle waits for layout, supplies its own owner, and complet
     await f.ready();
     assert.equal(f.events[0][0], 'start');
     assert.equal(f.events[0][1].owner, f.plugin);
+    assert.equal(f.events[0][1].externalChanges, 'while-open');
     assert.equal(f.events[0][1].initialRevision, 0);
     assert.equal(f.events[0][1].countRenames, true);
     assert.equal(f.events[0][1].countLinkUpdates, false);
@@ -254,6 +255,12 @@ test('declarative settings validate inputs and apply one draft on close', async 
     assert.equal(controls.get('excludedFolders').type, 'textarea');
     assert.equal(tab.getControlValue('excludedFolders'), '');
     assert.equal(tab.getControlValue('revisionMode'), 'counter');
+    assert.equal(tab.getControlValue('externalChanges'), 'while-open');
+    assert.deepEqual(controls.get('externalChanges').options, {
+        always: 'Always track',
+        'while-open': 'Track only while Obsidian is open',
+        never: 'Never track',
+    });
     assert.match(controls.get('created').validate('updated'), /distinct/);
     assert.match(controls.get('initialRevision').validate(0.5), /Initial revision/);
     assert.match(controls.get('excludedFolders').validate('../outside'), /vault-relative/);
@@ -287,6 +294,7 @@ test('declarative settings validate inputs and apply one draft on close', async 
     tab.setControlValue('initialRevision', 10000);
     tab.setControlValue('countRenames', false);
     tab.setControlValue('countLinkUpdates', true);
+    tab.setControlValue('externalChanges', 'never');
     tab.setControlValue('revisionMode', 'off');
     assert.equal(refreshes, 1);
     for (const key of ['revision', 'initialRevision', 'countRenames', 'countLinkUpdates']) {
@@ -303,6 +311,7 @@ test('declarative settings validate inputs and apply one draft on close', async 
             initialRevision: 10000,
             countRenames: false,
             countLinkUpdates: true,
+            externalChanges: 'never',
             revisionMode: 'off',
         }),
     );
@@ -506,4 +515,38 @@ test('setup handles all four attachment modes and retries if configuration was u
     await f.plugin.loadSettings();
     assert.deepEqual(f.plugin.settings.excludedFolders, ['**/_assets']);
     assert.equal(f.events.length, 1);
+});
+
+test('external change mode follows vault settings across devices, ignoring old local choices', async () =>
+{
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    const storage = new Map();
+    Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        value: {
+            getItem: (key) => storage.get(key),
+            setItem: (key, value) => storage.set(key, value),
+        },
+    });
+    try {
+        const f = fixture();
+        f.plugin.app.vault = { getName: () => 'Test vault' };
+        await f.plugin.onload();
+        await f.ready();
+        assert.equal(f.events[0][1].externalChanges, 'while-open');
+        await f.plugin.applySettings({ ...f.plugin.settings, externalChanges: 'always' });
+        const saved = f.events.find((event) => event[0] === 'save-settings')[1];
+        assert.equal(saved.externalChanges, 'always');
+        assert.equal(f.events.at(-1)[1].externalChanges, 'always');
+        await f.plugin.onunload();
+        const restarted = fixture(saved);
+        storage.set('revision-marks.external-changes:Other%20device', 'never');
+        restarted.plugin.app.vault = { getName: () => 'Other device' };
+        await restarted.plugin.onload();
+        assert.equal(restarted.plugin.settings.externalChanges, 'always');
+        await restarted.plugin.onunload();
+    } finally {
+        if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor);
+        else delete globalThis.localStorage;
+    }
 });

@@ -101,7 +101,8 @@ export function startEditSessions(app, api)
         deferred,
     });
     const { waitForNativeSave, checkViews } = noteAccess;
-    const linkUpdates = api.countLinkUpdates === false && api.revisionMode !== 'off' ?
+    const linkUpdates = (api.countLinkUpdates === false && api.revisionMode !== 'off') ||
+            api.externalChanges === 'never' ?
         createLinkUpdateClassifier({ app, api }) :
         null;
     const tracker = createSessionTracker({
@@ -117,6 +118,19 @@ export function startEditSessions(app, api)
         linkFingerprint: linkUpdates?.fingerprint,
         matchesLinkUpdate: linkUpdates?.matches,
     });
+    // Obsidian may emit modify or metadata events before the paced startup scan.
+    // Capture only changed stats, so a later write can still count as a live edit.
+    const startupChanges = new Map();
+    if (api.externalChanges === 'while-open') {
+        for (const path of tracker.knownPaths()) {
+            const mtime = fileAt(path)?.stat?.mtime;
+            if (Number.isFinite(mtime) && mtime !== tracker.baseline(path).mtime) {
+                startupChanges.set(path, mtime);
+            }
+        }
+    }
+    const isStartupChange = (path, mtime, startup = false) =>
+        startupChanges.has(path) ? startupChanges.get(path) === mtime : startup;
     const scheduleCheckpoint = () =>
     {
         clearTimeout(checkpointTimer);
@@ -177,9 +191,10 @@ export function startEditSessions(app, api)
                 if (linkUpdate && !linkUpdates.ready(path, text)) return;
                 await tracker.observe(path, text, Number.isFinite(mtime) ? mtime : Date.now(), {
                     linkUpdate,
-                    startup,
+                    startup: isStartupChange(path, mtime, startup),
                     created: newFiles.has(path),
                 });
+                startupChanges.delete(path);
                 if (tracker.baseline(path)) newFiles.delete(path);
                 linkUpdates?.complete(path);
                 scheduleCheckpoint();
@@ -311,6 +326,7 @@ export function startEditSessions(app, api)
                     const text = await app.vault.read(file);
                     checkViews(path, text, undefined, true);
                     await tracker.observe(path, text, file.stat?.mtime, {
+                        startup: isStartupChange(path, file.stat?.mtime),
                         linkUpdate: linkUpdates?.isPending(path) ?? false,
                         created: newFiles.has(path),
                     });
@@ -407,6 +423,7 @@ export function startEditSessions(app, api)
             if (++batch % 16 === 0) await new Promise((resolve) => setTimeout(resolve, 20));
             if (batch % 128 === 0) await tracker.checkpoint();
         }
+        startupChanges.clear();
         await tracker.checkpoint();
     };
     initializationTimer = setTimeout(() =>

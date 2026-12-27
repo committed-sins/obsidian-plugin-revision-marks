@@ -18,7 +18,7 @@ When a session key is missing, insert a contiguous creation/update/revision bloc
 
 Support full Markdown editor input, Bases, the Properties editor and external file changes. Exclusions must be configurable; the vault root may remain eligible.
 
-For external changes, require a known content baseline. If content changed while both managed fields remained unchanged, schedule an update using local mtime. If either field already changed, accept the incoming stamp without a second increment. The first observation of an unknown file establishes a baseline rather than inventing a historical edit.
+Save the external change policy in the shared vault settings and apply it to file observations without a known cause. Ignore device-local policy values from earlier test builds. Never accepts these observations as a baseline. While open (the default) does the same for changes already present at startup, including early events and desktop quit checks matching the initial file modification time. Always can count both live observations and startup catch-up. Editor sessions already saved to the recovery journal remain recoverable in every mode. File-only observations can include edits through Properties or Bases. For external changes the policy allows, require a known content baseline. If content changed while both managed fields remained unchanged, schedule an update using local mtime. If either field already changed, accept the incoming stamp without a second increment. The first observation of an unknown file establishes a baseline rather than inventing a historical edit.
 
 ## Reliability
 
