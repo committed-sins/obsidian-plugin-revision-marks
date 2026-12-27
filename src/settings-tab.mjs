@@ -1,8 +1,32 @@
 import { Notice, PluginSettingTab } from 'obsidian';
-import { normalizeSettings } from './settings.mjs';
+import { DEFAULT_SETTINGS, normalizeSettings } from './settings.mjs';
 
 const PROPERTY_DESCRIPTION =
     'A top-level frontmatter property name. Existing properties are not renamed automatically.';
+const REVISION_MODES = { off: 'Off', counter: 'Counter' };
+const EXTERNAL_CHANGE_MODES = {
+    always: 'Always track',
+    'while-open': 'Track only while Obsidian is open',
+    never: 'Never track',
+};
+
+function settingsGroup(heading, description, items)
+{
+    const introduction = {
+        name: heading,
+        desc: description,
+        render: (setting) =>
+        {
+            setting.setName('').setDesc(description);
+        },
+    };
+    return {
+        type: 'group',
+        cls: 'revision-marks-settings',
+        heading,
+        items: [introduction, ...items],
+    };
+}
 
 function withControlValue(settings, key, value)
 {
@@ -59,7 +83,7 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
         const disabled = () => this.getControlValue('revisionMode') === 'off';
         const property = (key, name) => ({
             name,
-            desc: PROPERTY_DESCRIPTION,
+            desc: `${PROPERTY_DESCRIPTION}\nDefault: ${DEFAULT_SETTINGS.properties[key]}.`,
             control: {
                 type: 'text',
                 key,
@@ -68,41 +92,37 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
             },
         });
         return [
-            {
-                type: 'group',
-                items: [{
-                    name: 'Track editing sessions, not autosaves',
-                    desc:
-                        'Timestamps and optional revision counts update when you leave, switch to reading view or explicitly save a note.\n' +
-                        'Unchanged content and complete undo produce no update. Settings are saved when you leave this tab.',
-                }],
-            },
-            {
-                type: 'group',
-                items: [
+            settingsGroup(
+                'Editing sessions',
+                'Leaving a changed note, switching to reading view or saving explicitly ends the session.\n' +
+                    'Settings are saved when you leave this tab.',
+                [
                     property('created', 'Created property'),
                     property('updated', 'Updated property'),
                 ],
-            },
-            {
-                type: 'group',
-                heading: 'Revision tracking',
-                items: [
+            ),
+            settingsGroup(
+                'Revision tracking',
+                'Counter mode adds one revision per changed session. Undoing all changes leaves the revision unchanged.',
+                [
                     {
                         name: 'Mode',
                         desc:
-                            'Off updates timestamps only and preserves existing revision values. Counter adds one per changed session.',
+                            `• ${REVISION_MODES.off} — Update timestamps only and keep existing revision values.\n` +
+                            `• ${REVISION_MODES.counter} — Add one revision per changed session.\n` +
+                            `Default: ${REVISION_MODES[DEFAULT_SETTINGS.revisionMode]}.`,
                         control: {
                             type: 'dropdown',
                             key: 'revisionMode',
-                            options: { off: 'Off', counter: 'Counter' },
+                            options: REVISION_MODES,
                         },
                     },
                     property('revision', 'Revision property'),
                     {
                         name: 'Initial revision',
                         desc:
-                            'Starting value for newly created notes. Subsequent content edits add one. Missing counters on existing notes use this value on their next completed change.',
+                            'Starting value for newly created notes. Subsequent content edits add one. Missing counters on existing notes use this value on their next completed change.\n' +
+                            `Default: ${DEFAULT_SETTINGS.initialRevision}.`,
                         control: {
                             type: 'number',
                             key: 'initialRevision',
@@ -116,39 +136,44 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
                     {
                         name: 'Count file renames as revisions',
                         desc:
-                            'Includes file renames and moves in the editing session. Folder renames do not create revisions.',
+                            'Includes file renames and moves in the editing session. Folder renames do not create revisions.\n' +
+                            `Default: ${DEFAULT_SETTINGS.countRenames ? 'On' : 'Off'}.`,
                         control: { type: 'toggle', key: 'countRenames', disabled },
                     },
                     {
                         name: 'Count automatic link updates as revisions',
                         desc:
-                            'Off updates only the timestamp for confirmed automatic link rewrites. Additional content edits and uncertain attribution still count.',
+                            'Off updates only the timestamp for confirmed automatic link rewrites. Additional content edits and uncertain attribution still count.\n' +
+                            `Default: ${DEFAULT_SETTINGS.countLinkUpdates ? 'On' : 'Off'}.`,
                         control: { type: 'toggle', key: 'countLinkUpdates', disabled },
                     },
                 ],
-            },
-            {
-                type: 'group',
-                cls: 'revision-marks-settings',
-                items: [
+            ),
+            settingsGroup(
+                'File changes and sync',
+                'Obsidian can report edits from Tasks, Bases or Properties just like synced changes.\n' +
+                    'The selected mode applies across the vault. Every mode recovers recorded editing sessions.',
+                [
                     {
                         name: 'External changes',
                         desc:
-                            'Applies across this vault. The default skips changes already present at startup. Live changes can include edits through Tasks, Bases and Properties as well as sync. Recorded editing sessions are recovered in every mode.',
+                            `• ${EXTERNAL_CHANGE_MODES.always} — Track file changes at startup and while Obsidian is open.\n` +
+                            `• ${
+                                EXTERNAL_CHANGE_MODES['while-open']
+                            } — Skip changes already present at startup.\n` +
+                            `• ${EXTERNAL_CHANGE_MODES.never} — Skip file changes of unknown origin.\n` +
+                            `Default: ${EXTERNAL_CHANGE_MODES[DEFAULT_SETTINGS.externalChanges]}.`,
                         control: {
                             type: 'dropdown',
                             key: 'externalChanges',
-                            options: {
-                                always: 'Always track',
-                                'while-open': 'Track only while Obsidian is open',
-                                never: 'Never track',
-                            },
+                            options: EXTERNAL_CHANGE_MODES,
                         },
                     },
                     {
                         name: 'Excluded folders',
                         desc:
-                            'One folder per line, including its subfolders. Use **/_assets/ for that folder at any depth. Hidden/system folders are always ignored.',
+                            'One folder per line, including its subfolders. Use **/_assets/ for that folder at any depth. Hidden/system folders are always ignored.\n' +
+                            'Default: empty unless Obsidian uses a dedicated attachment folder. Setup adds that folder automatically.',
                         control: {
                             type: 'textarea',
                             key: 'excludedFolders',
@@ -158,7 +183,8 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
                     },
                     {
                         name: 'Activity log',
-                        desc: 'View recent metadata updates on this device.',
+                        desc:
+                            'View recent updates, deferred changes and sync decisions on this device.',
                         render: (setting) =>
                         {
                             setting.addButton((button) =>
@@ -169,7 +195,7 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
                         },
                     },
                 ],
-            },
+            ),
         ];
     }
 

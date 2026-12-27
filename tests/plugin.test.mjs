@@ -91,6 +91,7 @@ function fixture(data = {})
             complete: (path) =>
             {
                 events.push(['complete', path]);
+                return { updated: 2, pending: ['notes/Waiting.md'] };
             },
             pendingPaths: () => [],
         };
@@ -136,8 +137,9 @@ test('standalone lifecycle waits for layout, supplies its own owner, and complet
     assert.equal(f.events.length, 1);
     current.checkCallback(false);
     assert.deepEqual(f.events.at(-1), ['complete', 'notes/Example.md']);
-    f.commands.find((command) => command.id === 'complete-all-sessions').callback();
+    await f.commands.find((command) => command.id === 'complete-all-sessions').callback();
     assert.deepEqual(f.events.at(-1), ['complete', undefined]);
+    assert.match(f.notices.at(-1), /2 updated .* 1 pending\nnotes\/Waiting.md/);
     await f.plugin.onunload();
     assert.deepEqual(f.events.at(-1), ['stop']);
 });
@@ -246,13 +248,63 @@ test('declarative settings validate inputs and apply one draft on close', async 
     const controls = new Map(
         items.filter(item => item.control).map(item => [item.control.key, item.control]),
     );
-    assert.equal(
-        groups.find(group => group.heading === 'Revision tracking').items[0].control.key,
-        'revisionMode',
-    );
+    const sections = [
+        ['Editing sessions', 'created'],
+        ['Revision tracking', 'revisionMode'],
+        ['File changes and sync', 'externalChanges'],
+    ];
+    assert.equal(groups.length, sections.length);
+    for (const [index, [heading, key]] of sections.entries()) {
+        const group = groups[index];
+        assert.equal(group.heading, heading);
+        const [description, firstSetting] = group.items;
+        assert.ok(description.desc);
+        const row = {
+            setName(name)
+            {
+                this.name = name;
+                return this;
+            },
+            setDesc(desc)
+            {
+                this.desc = desc;
+                return this;
+            },
+        };
+        description.render(row);
+        assert.equal(row.name, '');
+        assert.equal(row.desc, description.desc);
+        assert.equal(firstSetting.control.key, key);
+    }
     assert.deepEqual(controls.get('revisionMode').options, { off: 'Off', counter: 'Counter' });
     assert.equal(controls.get('initialRevision').type, 'number');
     assert.equal(controls.get('excludedFolders').type, 'textarea');
+    const defaults = {
+        created: 'created',
+        updated: 'updated',
+        revision: 'revision',
+        revisionMode: 'Counter',
+        initialRevision: '0',
+        countRenames: 'On',
+        countLinkUpdates: 'Off',
+        externalChanges: 'Track only while Obsidian is open',
+    };
+    for (const [key, value] of Object.entries(defaults)) {
+        const lines = items.find(item => item.control?.key === key).desc.split('\n');
+        assert.equal(lines.pop(), `Default: ${value}.`);
+        assert.ok(lines.length > 0);
+        const options = controls.get(key).options;
+        if (options) {
+            assert.deepEqual(
+                lines.map(line => line.split(' — ')[0]),
+                Object.values(options).map(label => `• ${label}`),
+            );
+        }
+    }
+    assert.match(
+        items.find(item => item.control?.key === 'excludedFolders').desc,
+        /\nDefault: empty unless .+$/,
+    );
     assert.equal(tab.getControlValue('excludedFolders'), '');
     assert.equal(tab.getControlValue('revisionMode'), 'counter');
     assert.equal(tab.getControlValue('externalChanges'), 'while-open');

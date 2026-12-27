@@ -1,3 +1,7 @@
+.revision-marks-settings .setting-item-description {
+  white-space: pre-line;
+}
+
 .revision-marks-settings textarea {
   min-height: 8em;
   width: 24em;
@@ -11,6 +15,8 @@
 }
 
 .revision-marks-activity-entries {
+  font-family: var(--font-monospace, monospace);
+  font-size: 0.875em;
   max-height: 65vh;
   overflow: auto;
   white-space: pre-wrap;

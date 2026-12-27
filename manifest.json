@@ -1,7 +1,7 @@
 {
   "id": "revision-marks",
   "name": "Revision Marks",
-  "version": "0.1.11",
+  "version": "0.2.0",
   "minAppVersion": "1.15.0",
   "description": "Update timestamps and optional revision counts after meaningful editing sessions.",
   "author": "Committed Sins",

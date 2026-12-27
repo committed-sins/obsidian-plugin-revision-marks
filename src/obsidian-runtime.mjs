@@ -10,7 +10,7 @@ import { prepareSessionStorage } from './storage.mjs';
 /**
  * @typedef {Object} TrackingRuntime
  * @property {() => Promise<void>} stop Detach listeners synchronously and checkpoint pending work.
- * @property {(path?: string) => Promise<void>} complete Complete saved, changed sessions.
+ * @property {(path?: string) => Promise<{updated: number, pending: string[]}|undefined>} complete Complete saved, changed sessions.
  * @property {() => string[]} pendingPaths Paths still waiting for a safe completion.
  */
 
@@ -38,7 +38,7 @@ export function startEditSessions(app, api)
     let stopped = false,
         closing = false,
         suspended = globalThis.document?.visibilityState === 'hidden';
-    let shutdownCompletion = false,
+    let boundaryCompletion = null,
         quitPromise;
     let checkpointTimer, leavingTimer, initializationTimer;
     const completionRequests = new Set();
@@ -47,7 +47,8 @@ export function startEditSessions(app, api)
         Object.assign(new Error(message), { code: 'SESSION_MARKS_DEFERRED' });
     const assertRunning = (shutdown = false) =>
     {
-        if (stopped || ((closing || suspended) && !(shutdown && shutdownCompletion))) {
+        const allowed = shutdown && boundaryCompletion === (closing ? 'quit' : 'background');
+        if (stopped || ((closing || suspended) && !allowed)) {
             throw deferred('Session completion deferred until the app is active');
         }
     };
@@ -105,6 +106,7 @@ export function startEditSessions(app, api)
             api.externalChanges === 'never' ?
         createLinkUpdateClassifier({ app, api }) :
         null;
+    let updatedNotes = 0;
     const tracker = createSessionTracker({
         api,
         storage: globalThis.localStorage,
@@ -114,7 +116,11 @@ export function startEditSessions(app, api)
         isEligible: eligible,
         exists: (path) => Boolean(fileAt(path)),
         read: noteAccess.read,
-        write: noteAccess.write,
+        write: async (...args) =>
+        {
+            await noteAccess.write(...args);
+            updatedNotes++;
+        },
         linkFingerprint: linkUpdates?.fingerprint,
         matchesLinkUpdate: linkUpdates?.matches,
     });
@@ -131,6 +137,26 @@ export function startEditSessions(app, api)
     }
     const isStartupChange = (path, mtime, startup = false) =>
         startupChanges.has(path) ? startupChanges.get(path) === mtime : startup;
+    // Let a sync deliver its final metadata before stamping an intermediate version.
+    const fileTimers = new Map();
+    const scheduleFileCheck = (path) =>
+    {
+        const deadline = tracker.pendingUntil(path);
+        const previous = fileTimers.get(path);
+        if (previous?.deadline === deadline) return;
+        if (previous) {
+            clearTimeout(previous.timer);
+            fileTimers.delete(path);
+        }
+        if (!deadline || deadline <= Date.now()) return;
+        const timer = setTimeout(() =>
+        {
+            fileTimers.delete(path);
+            if (deadline > Date.now()) return scheduleFileCheck(path);
+            if (!stopped && !closing && !suspended) void tracker.finish(path);
+        }, deadline - Date.now());
+        fileTimers.set(path, { deadline, timer });
+    };
     const scheduleCheckpoint = () =>
     {
         clearTimeout(checkpointTimer);
@@ -162,6 +188,7 @@ export function startEditSessions(app, api)
             return;
         recoveringPaths.delete(file.path); // Never recover into a note the user has started editing.
         tracker.change(file.path, update.startState.doc.toString(), update.state.doc.toString());
+        scheduleFileCheck(file.path);
         scheduleCheckpoint();
     };
     const scheduleInactiveCompletion = () =>
@@ -191,9 +218,11 @@ export function startEditSessions(app, api)
                 if (linkUpdate && !linkUpdates.ready(path, text)) return;
                 await tracker.observe(path, text, Number.isFinite(mtime) ? mtime : Date.now(), {
                     linkUpdate,
+                    fileChangeDelay: api.fileChangeDelayMs ?? 5000,
                     startup: isStartupChange(path, mtime, startup),
                     created: newFiles.has(path),
                 });
+                scheduleFileCheck(path);
                 startupChanges.delete(path);
                 if (tracker.baseline(path)) newFiles.delete(path);
                 linkUpdates?.complete(path);
@@ -215,6 +244,7 @@ export function startEditSessions(app, api)
             await tracker.checkpoint();
             return;
         }
+        const before = updatedNotes;
         // Native Obsidian owns body persistence. Await an existing save only;
         // unsaved sessions stay journaled and retry on a later native modify event.
         const paths = new Set();
@@ -240,9 +270,11 @@ export function startEditSessions(app, api)
             if (onlyPath && path !== onlyPath) continue;
             completionRequests.add(path);
             await tracker.finish(path, { force: true });
+            scheduleFileCheck(path);
             if (!tracker.paths().includes(path)) completionRequests.delete(path);
         }
         await tracker.checkpoint();
+        return { updated: updatedNotes - before, pending: tracker.paths() };
     }
 
     function complete(onlyPath)
@@ -284,6 +316,12 @@ export function startEditSessions(app, api)
             void tracker.rename(oldPath, file.path, {
                 countRevision: api.countRenames === true && file.extension === 'md',
             });
+            for (const path of fileTimers.keys()) {
+                if (path === oldPath || path.startsWith(oldPath + '/')) {
+                    scheduleFileCheck(path);
+                    scheduleFileCheck(file.path + path.slice(oldPath.length));
+                }
+            }
             if (file.extension === 'md') void observeFile(file);
             scheduleInactiveCompletion();
         }),
@@ -295,24 +333,27 @@ export function startEditSessions(app, api)
             for (const path of newFiles)
                 if (path === file.path || path.startsWith(file.path + '/')) newFiles.delete(path);
             void tracker.remove(file.path);
+            for (const path of fileTimers.keys()) {
+                if (path === file.path || path.startsWith(file.path + '/')) scheduleFileCheck(path);
+            }
         }),
     ]);
-    async function completeOnDesktopQuit(nativeWork)
+    async function completeOnBoundary(boundary, nativeWork)
     {
         // Attach the rejection handler immediately, even while journaling.
         const settledNativeWork = Promise.resolve(nativeWork).then(
             () => null,
             (error) => ({ error }),
         );
-        await tracker.checkpoint();
         try {
+            await tracker.checkpoint();
             const failure = await settledNativeWork;
             if (failure) throw failure.error;
             await flushQueue;
             await diskQueue;
             await tracker.idle();
-            if (stopped) return;
-            shutdownCompletion = true;
+            if (stopped || (closing && boundary === 'background')) return;
+            boundaryCompletion = boundary;
             const paths = new Set(tracker.paths());
             app.workspace.iterateAllLeaves(({ view }) =>
             {
@@ -339,7 +380,7 @@ export function startEditSessions(app, api)
         } catch (error) {
             report(error);
         } finally {
-            shutdownCompletion = false;
+            boundaryCompletion = null;
             await tracker.checkpoint();
         }
     }
@@ -359,7 +400,7 @@ export function startEditSessions(app, api)
                 quitPromise = tracker.checkpoint();
             } else {
                 const nativeWork = tasks.promise();
-                quitPromise = completeOnDesktopQuit(nativeWork);
+                quitPromise = completeOnBoundary('quit', nativeWork);
             }
         }
         if (tasks?.add) tasks.add(() => quitPromise);
@@ -368,8 +409,11 @@ export function startEditSessions(app, api)
     refs.push([app.workspace, app.workspace.on('quit', onQuit)]);
     const onMobileBlur = () =>
     {
+        if (stopped || closing || suspended) return;
         suspended = true;
-        void tracker.checkpoint();
+        // Only this boundary may write while suspended. Never force a native editor save.
+        if (api.Platform?.isMobile) return completeOnBoundary('background').catch(report);
+        return tracker.checkpoint();
     };
     const onResume = () =>
     {
@@ -379,8 +423,8 @@ export function startEditSessions(app, api)
     };
     const onHide = () =>
     {
-        if (globalThis.document?.visibilityState === 'hidden') onMobileBlur();
-        else onResume();
+        if (globalThis.document?.visibilityState === 'hidden') return onMobileBlur();
+        onResume();
     };
     globalThis.document?.addEventListener('visibilitychange', onHide);
     globalThis.window?.addEventListener('pagehide', onMobileBlur);
@@ -400,6 +444,7 @@ export function startEditSessions(app, api)
     // Recover the previous app run before treating new input as a new session.
     // Typing into the note cancels its active-file recovery permission immediately.
     for (const path of tracker.paths()) {
+        scheduleFileCheck(path);
         recoveringPaths.add(path);
         void tracker.finish(path).finally(() => recoveringPaths.delete(path));
     }
@@ -438,6 +483,8 @@ export function startEditSessions(app, api)
         clearTimeout(checkpointTimer);
         clearTimeout(leavingTimer);
         clearTimeout(initializationTimer);
+        for (const { timer } of fileTimers.values()) clearTimeout(timer);
+        fileTimers.clear();
         clearInterval(interval);
         for (const [emitter, ref] of refs) emitter.offref(ref);
         globalThis.document?.removeEventListener('visibilitychange', onHide);

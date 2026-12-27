@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.0
+
+**External changes are now configured per vault.** The default, **Track only while Obsidian is open**, accepts changes already present at startup without rewriting `updated` or `revision`. Choose **Always track** to include startup changes or **Never track** to skip file changes of unknown origin. Recorded editing sessions are recovered in every mode.
+
+- On mobile, switching apps now attempts to finish saved sessions. Interrupted work can resume when Obsidian returns or restarts.
+- Incoming changes with updated tracking properties normally keep their existing revision. For other file changes, Revision Marks waits up to five seconds for sync to deliver the properties. Conflicting local sessions stay pending.
+- **Complete all sessions** reports updated and pending notes. The device-local **Activity log** shows the last 500 events, including deferred changes and property updates.
+- Settings now show defaults and explain each tracking mode. Changes are saved when you leave the settings tab.
+
+**For Git and sync users:** Obsidian can report a live pull in the same way as an edit through Tasks, Bases or Properties. For manual sync, let Obsidian save your notes and run **Complete all sessions** before syncing.
+
+Requires Obsidian 1.15.0 or newer.
+
 ## 0.1.11
 
 - Explicitly protect hidden/system paths and the configured Obsidian configuration directory, independently of user exclusions.
