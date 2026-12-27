@@ -1142,7 +1142,7 @@ test('activity log records successful metadata updates with their source and exa
         assert.equal(entries.length, 1);
         assert.match(
             entries[0],
-            /\| Editing session \| notes\/synthetic\.md\n    created \(absent\) .*; updated \(absent\) .*; revision \(absent\) .* 0$/,
+            /\| Editing session \| notes\/synthetic\.md\n    created   \(absent\) → .*\n    updated   \(absent\) → .*\n    revision  \(absent\) → 0$/,
         );
         assert.ok(!entries[0].includes('changed'));
         assert.deepEqual(createActivityLog(globalThis.localStorage, 'other').read(), []);
@@ -1172,7 +1172,7 @@ test('activity log identifies a file change first detected by the startup scan',
         assert.equal(entries.length, 1);
         assert.match(
             entries[0],
-            /File change detected at startup \| notes\/synthetic\.md\n    updated .*; revision 1 .* 2$/,
+            /File change detected at startup \| notes\/synthetic\.md\n    updated +.*\n    revision  1 +→ 2$/,
         );
     });
 });
@@ -1196,7 +1196,7 @@ test('external writes to an open note produce a file-change log entry when the s
         assert.equal(entries.length, 2);
         assert.match(
             entries[1],
-            /File change detected \| notes\/synthetic\.md\n    updated .*; revision 1 .* 2$/,
+            /File change detected \| notes\/synthetic\.md\n    updated +.*\n    revision  1 +→ 2$/,
         );
     });
 });
@@ -1285,6 +1285,12 @@ test('existing activity entries display the reason first and details on an inden
         '2026-12-03T18:00:37.267Z | Editing session | notes/Test.md\n    revision 1 to 2';
     assert.equal(formatActivityEntry(legacy), formatted);
     assert.equal(formatActivityEntry(formatted), formatted);
+    const header = '2026-12-03T18:00:37.267Z | Editing session | notes/Test.md';
+    const previous = header + '\n    updated 2026-12-02 → 2026-12-03; revision 4 → 5';
+    const aligned = header +
+        '\n    updated   2026-12-02 → 2026-12-03\n    revision  4          → 5';
+    assert.equal(formatActivityEntry(previous), aligned);
+    assert.equal(formatActivityEntry(aligned), aligned);
 });
 
 test('external change modes distinguish startup catch-up from live file changes', async () =>
