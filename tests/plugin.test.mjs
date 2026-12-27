@@ -248,8 +248,9 @@ test('revision dropdown defaults to Counter and applies Off with a disabled prop
             this.name = name;
             return this;
         }
-        setDesc()
+        setDesc(description)
         {
+            this.description = description;
             return this;
         }
         control(fn)
@@ -290,6 +291,7 @@ test('revision dropdown defaults to Counter and applies Off with a disabled prop
                     return this;
                 },
             };
+            control.description = this.description;
             controls.set(this.name, control);
             fn(control);
             return this;
@@ -339,6 +341,18 @@ test('revision dropdown defaults to Counter and applies Off with a disabled prop
     };
     f.tabs[0].display();
     assert.equal(controls.get('Excluded folders').value, '');
+    assert.match(controls.get('Created property').description, /^Default: created\./);
+    assert.match(controls.get('Mode').description, /^Default: Counter\./);
+    assert.match(controls.get('Initial revision').description, /^Default: 0\./);
+    assert.match(controls.get('Count file renames as revisions').description, /^Default: On\./);
+    assert.match(
+        controls.get('Count automatic link updates as revisions').description,
+        /^Default: Off\./,
+    );
+    assert.match(
+        controls.get('External changes').description,
+        /^Default: Track only while Obsidian is open\./,
+    );
     let activityLogOpened = false;
     f.plugin.showActivityLog = () =>
     {

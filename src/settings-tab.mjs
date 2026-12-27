@@ -1,7 +1,14 @@
 import { Notice, PluginSettingTab, SettingGroup } from 'obsidian';
+import { DEFAULT_SETTINGS } from './settings.mjs';
 
 const PROPERTY_DESCRIPTION =
     'A top-level frontmatter property name. Existing properties are not renamed automatically.';
+const REVISION_MODES = { off: 'Off', counter: 'Counter' };
+const EXTERNAL_CHANGE_MODES = {
+    always: 'Always track',
+    'while-open': 'Track only while Obsidian is open',
+    never: 'Never track',
+};
 
 /** Apply the draft when the user leaves this settings tab. */
 export class RevisionMarksSettingsTab extends PluginSettingTab
@@ -77,7 +84,8 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
     {
         setting.setName('Count file renames as revisions');
         setting.setDesc(
-            'Includes file renames and moves in the editing session. Folder renames do not create revisions.',
+            `Default: ${DEFAULT_SETTINGS.countRenames ? 'On' : 'Off'}. ` +
+                'Includes file renames and moves in the editing session. Folder renames do not create revisions.',
         );
         setting.addToggle((toggle) =>
         {
@@ -95,7 +103,8 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
     {
         setting.setName('Initial revision');
         setting.setDesc(
-            'Starting value for newly created notes. Subsequent content edits add one. Missing counters on existing notes use this value on their next completed change.',
+            `Default: ${DEFAULT_SETTINGS.initialRevision}. ` +
+                'Starting value for newly created notes. Subsequent content edits add one. Missing counters on existing notes use this value on their next completed change.',
         );
         setting.addText((input) =>
         {
@@ -115,7 +124,8 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
     {
         setting.setName('Count automatic link updates as revisions');
         setting.setDesc(
-            'Off updates only the timestamp for confirmed automatic link rewrites. Additional content edits and uncertain attribution still count.',
+            `Default: ${DEFAULT_SETTINGS.countLinkUpdates ? 'On' : 'Off'}. ` +
+                'Off updates only the timestamp for confirmed automatic link rewrites. Additional content edits and uncertain attribution still count.',
         );
         setting.addToggle((toggle) =>
         {
@@ -133,12 +143,13 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
     {
         setting.setName('Mode');
         setting.setDesc(
-            'Off updates timestamps only and preserves existing revision values. Counter adds one per changed session.',
+            `Default: ${REVISION_MODES[DEFAULT_SETTINGS.revisionMode]}. ` +
+                'Off updates timestamps only and preserves existing revision values. Counter adds one per changed session.',
         );
         setting.addDropdown((dropdown) =>
         {
-            dropdown.addOption('off', 'Off');
-            dropdown.addOption('counter', 'Counter');
+            for (const [key, label] of Object.entries(REVISION_MODES))
+                dropdown.addOption(key, label);
             dropdown.setValue(this.draft.revisionMode);
             dropdown.onChange((value) =>
             {
@@ -154,7 +165,7 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
     renderPropertyName(setting, role, label)
     {
         setting.setName(label);
-        setting.setDesc(PROPERTY_DESCRIPTION);
+        setting.setDesc(`Default: ${DEFAULT_SETTINGS.properties[role]}. ${PROPERTY_DESCRIPTION}`);
         setting.addText((input) =>
         {
             input.setValue(this.draft.properties[role]);
@@ -175,7 +186,7 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
         group.addSetting((setting) =>
         {
             setting.setDesc(
-                'By default, changes already present at startup leave both fields untouched. While Obsidian is open, edits through Tasks, Bases and Properties can count, as can a running sync.',
+                'Changes already present at startup leave both fields untouched in the default mode. While Obsidian is open, edits through Tasks, Bases and Properties can count, as can a running sync.',
             );
         });
         group.addSetting((setting) => this.renderExternalChanges(setting));
@@ -187,13 +198,14 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
     {
         setting.setName('External changes');
         setting.setDesc(
-            'Applies across this vault. Always track also counts changes detected at startup. Never track skips file changes of unknown origin. Recorded editing sessions are recovered in every mode.',
+            `Default: ${EXTERNAL_CHANGE_MODES[DEFAULT_SETTINGS.externalChanges]}. ` +
+                'Applies across this vault. Always track also counts changes detected at startup. Never track skips file changes of unknown origin. Recorded editing sessions are recovered in every mode.',
         );
         setting.addDropdown((dropdown) =>
         {
-            dropdown.addOption('always', 'Always track');
-            dropdown.addOption('while-open', 'Track only while Obsidian is open');
-            dropdown.addOption('never', 'Never track');
+            for (const [key, label] of Object.entries(EXTERNAL_CHANGE_MODES)) {
+                dropdown.addOption(key, label);
+            }
             dropdown.setValue(this.draft.externalChanges);
             dropdown.onChange((value) =>
             {
@@ -206,7 +218,8 @@ export class RevisionMarksSettingsTab extends PluginSettingTab
     {
         setting.setName('Excluded folders');
         setting.setDesc(
-            'One folder per line, including its subfolders. Use **/_assets/ for that folder at any depth. Hidden/system folders are always ignored.',
+            'Default: empty unless Obsidian uses a dedicated attachment folder. Setup adds that folder automatically.\n' +
+                'One folder per line, including its subfolders. Use **/_assets/ for that folder at any depth. Hidden/system folders are always ignored.',
         );
         setting.addTextArea((input) =>
         {
