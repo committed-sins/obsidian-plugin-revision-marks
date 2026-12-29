@@ -11,4 +11,4 @@
 - Do not deploy to a vault, migrate notes or publish a release without user authorization.
 - Static tests and simulated lifecycle events do not establish real desktop or Android behavior. Report live validation separately.
 - Run `npm ci` and `npm run check` for a fresh checkout. Deploy only to the explicitly authorized target through `OBSIDIAN_VAULT` or an ignored `.env.local`; deployment must preserve settings and activation state.
-- Name agent branches `<agent>/<topic>`, for example `claude/save-backup`: two to four English words in kebab-case that say what the work is about. Rename generated names such as `claude/project-thread-x7k2p9` before the first push.
+- Name branches created by AI tools `<tool>/<topic>`: the tool's own prefix, then two to four English words in kebab-case that say what the work is about, such as `save-backup`. Rename generated names such as `<tool>/project-thread-x7k2p9` before the first push.
